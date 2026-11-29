@@ -18,6 +18,17 @@ canceled project, and a schema rejection. For legacy Q218 receipts, the report
 separates generation, syntax and fixture conformance without launching a task
 or reading its artifact.
 
+To view a sample report without running a task, use this command from the
+repository root:
+
+```sh
+node bin/squire-report.mjs examples/offline-report/single-js-dry-run.json
+```
+
+This synthetic receipt displays `NOT_RUN` and `NOT_EVALUATED`. Exit 1 is
+expected for this valid typed report; it does not launch a task, inspect a
+generated artifact or establish functional acceptance.
+
 To create an editable request from a public UTF-8 instruction file, select
 `single-js`, `node` or `desktop`, supply a task ID, and name a fresh output.
 From the repository root, this example creates its own harmless sample instruction
