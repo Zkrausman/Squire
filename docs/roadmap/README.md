@@ -1,6 +1,14 @@
 # Squire roadmap
 
-**Status as of 23 October 2026.** The source baseline for this update is `7c620f40a6f3310dc5c88f18deead8379c4f698d` (tree `d6f2e1977ff1abbc86d592954bd1993478db148a`). The roadmap path is absent from that tree; this dated section states current status ahead of the retained historical material below.
+**Recent human-review documentation deliveries — 29 November 2026.**
+[PR 326](https://github.com/Zkrausman/Squire/pull/326) linked the existing
+keyboard-response form from README; saving responses creates a separate
+completed worksheet, not a decision. [PR 327](https://github.com/Zkrausman/Squire/pull/327)
+linked the existing decision-request preparer from the worksheet and clarified
+that preparation does not record a choice. Both are documentation-only; no
+runtime, decision semantics, native qualification, or benchmark status changed.
+
+**Status as of 23 October 2026.** The source baseline for this update is `7c620f40a6f3310dc5c88f18deead8379c4f698d` (tree `d6f2e1977ff1abbc86d592954bd1993478db148a`). The roadmap path is absent from that tree; this dated section records the 23 October status; subsequent dated entries record later source deliveries.
 
 ## Current runtime and usable scope
 

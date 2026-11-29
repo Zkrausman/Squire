@@ -25,8 +25,13 @@ true, inspect the exact side copies for that comparison.
 
 The verified package supplies the endpoint and digest bindings. The reviewer
 fills in `attested` and `binary_inspected` after inspection and supplies their
-own identity and choice. All response fields start as JSON null. The worksheet
-is a personal checklist with a separate schema. Use the [decision request preparer](project-review-decision-request.md) to
+own identity and choice. All response fields start as JSON null. For the
+two row response fields, `null` means unanswered, `true` means yes, and
+`false` means no. This is distinct from a null old-side reference, which marks
+an addition. Answer each row for its own comparison, and do not treat
+verification of the package bytes as an attestation.
+
+The worksheet is a personal checklist with a separate schema. Use the [decision request preparer](project-review-decision-request.md) to
 turn the completed worksheet into a separate editable request. Preparing that
 request does not record a choice; the reviewer must inspect and separately
 submit it under the [original decision contract](project-candidate-review-package.md)
