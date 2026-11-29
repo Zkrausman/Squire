@@ -59,8 +59,13 @@ The [worksheet](project-review-worksheet.md) points to every required side
 copy and its hash, in contract order. Inspect exact binary sides separately
 where required. The worksheet remains blank: all response fields are null.
 This operation ends before reviewer identity, choices, attestations, or
-decision preparation/recording. Those operations are separately authorized
-and remain separate.
+decision preparation/recording. To enter your own responses without editing
+JSON, use the [offline keyboard form](project-review-response.md) with the
+prepared blank worksheet and independently retained manifest digest. After
+inspecting your completed worksheet, consult the separate
+[editable decision request guide](project-review-decision-request.md).
+Saving worksheet responses or preparing a request does not record a choice.
+Decision recording remains a separate, explicitly authorized operation.
 
 ## Partial results and limits
 
