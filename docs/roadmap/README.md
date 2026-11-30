@@ -1,5 +1,32 @@
 # Squire roadmap
 
+**Fictional, offline artifact examples — 30 November 2026.**
+
+Choose the example by the question you want to answer:
+
+- [Static project overview](../../examples/offline-project-overview/README.md)
+  ([PR 330](https://github.com/Zkrausman/Squire/pull/330)): read fictional
+  artifact cards and local sample text/image previews; distinguish a saved
+  copy, a recorded review state, and missing evidence.
+- [Record design proof](../../examples/offline-project-record-design/README.md)
+  ([PR 331](https://github.com/Zkrausman/Squire/pull/331)): compare the
+  proposed fictional JSON with its separately transcribed static display.
+  The page does not read that JSON.
+- [Local fictional record reader](../../examples/offline-project-record-reader/README.md)
+  ([PR 332](https://github.com/Zkrausman/Squire/pull/332)): display the supplied
+  labels, availability and review states from a single explicitly selected
+  bundled fictional JSON example. The reader displays sample references as
+  text, not links or artifact openings. [PR 333](https://github.com/Zkrausman/Squire/pull/333)
+  preserves the standalone synthetic reader checks; 24 passed, using an inert
+  DOM double rather than a real browser.
+
+All four PRs are merged; Controller CI and Desktop source acceptance
+completed successfully on each PR. These are local examples, not installed
+or integrated features. Actual browser selection, visual readability and
+human acceptance are not established. Do not supply real project records.
+Any expansion to real records or artifact openings needs a separately
+authorized scope. Existing operational and benchmark holds remain unchanged.
+
 **Recent human-review documentation deliveries — 29 November 2026.**
 [PR 326](https://github.com/Zkrausman/Squire/pull/326) linked the existing
 keyboard-response form from README; saving responses creates a separate
