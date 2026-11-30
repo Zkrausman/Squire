@@ -103,6 +103,14 @@ choose the candidate family and operation. Verification establishes retained
 integrity, not reviewer authenticity, functional acceptance, original
 acknowledgement or execution/integration authority; artifacts remain private.
 
+For a human-readable introduction, see the [fictional static project overview](examples/offline-project-overview/README.md),
+[static record design](examples/offline-project-record-design/README.md), and
+[local fictional record reader](examples/offline-project-record-reader/README.md).
+The first two are static examples; the last displays a human-selected fictional
+JSON record as text, not actual artifact access. These are local examples, not
+installed features. Actual browser behavior and human acceptance remain
+unverified. Do not supply real records.
+
 The current limited path uses the Codex adapter and bounded coding entrypoint. The earlier [limited foreground MVP](docs/LIMITED-MVP.md) records the historical AGY implementation and its acceptance checkpoint; its native AGY entrypoint is now disabled. Neither path establishes the older manager design's full descendant or recovery guarantees.
 
 The previous Squire implementation is retired from the current working tree. Its Git history remains intact, and the source custodian verified a private snapshot and restoration of both canonical history and the divergent dirty checkout before this replacement. The private historical `squire-benchmarks` repository is unchanged.

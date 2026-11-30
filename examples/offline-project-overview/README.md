@@ -19,8 +19,18 @@ decision contract or its receipts.
 | Milestone | Deliverable | Acceptance and dependency |
 | --- | --- | --- |
 | 1. Static example (this prototype) | A local HTML overview with readable artifact cards, local text/image previews, and explicitly fictional review states. | Source-only check: local targets present, all states readable as text, no scripts/external dependencies or live access, and responsive/focus styles present. No actual browser or user acceptance is claimed here. |
-| 2. Local read-only viewer (proposal only) | A separate presentation surface for explicitly supplied human-owned records and local artifact copies, displaying only record-backed availability and review choices. | Requires separate scope approval and a concrete authorized record format/sample. Missing, malformed or unsupported facts remain not reported; no guessing, mutation, live discovery or automated actions. Validate access and display boundaries before any approved implementation. |
+| 2. Broader local read-only viewer (proposal only) | A separate presentation surface for explicitly supplied human-owned records and local artifact copies, displaying only record-backed availability and review choices. | Requires separate scope approval and a concrete authorized record format/sample. Missing, malformed or unsupported facts remain not reported; no guessing, mutation, live discovery or automated actions. Validate access and display boundaries before any approved implementation. |
 | 3. Mobile/readability check (proposal only) | Human inspection on supported desktop and narrow-screen sizes using fictional examples: identify and open the available artifacts, distinguish review from delivery, and read the missing-evidence explanation. | Requires approval and a willing participant or supported visual check. Record the actual observed sizes and findings, including unavailable environments. Verify keyboard navigation, text contrast, zoom/reflow and meaningful labels; make only evidence-backed presentation fixes. No native or agent evaluation. |
+
+**Later source milestone — 30 November 2026:** the separate
+[fictional record reader](../offline-project-record-reader/README.md) is now
+available as a narrow offline example ([PR 332](https://github.com/Zkrausman/Squire/pull/332)
+and [PR 333](https://github.com/Zkrausman/Squire/pull/333)). It reads the
+explicitly selected fictional JSON only and displays its supplied fields and
+reference strings as text. It does not open or link the referenced artifacts.
+The broader milestone 2 above, real-record use and milestone 3's human/visual
+acceptance remain separate proposals; the reader's synthetic checks are not
+a browser or participant result.
 
 Do not substitute live data into this example. No new operational
 capability, artifact generation, process monitoring, security setting,
