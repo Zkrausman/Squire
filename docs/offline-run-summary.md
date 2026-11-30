@@ -42,6 +42,10 @@ provider/error content are excluded from output. It reports recorded claims;
 it cannot authenticate a receipt or reverify its artifact or operator admission.
 Changing files concurrently remains outside an atomic snapshot guarantee.
 
+Accessibility scope: this plain-text terminal report is not itself a graphical
+pointer-target surface. WCAG 2.2 SC 2.5.8 target sizing concerns graphical
+pointer targets, not the text of this report.
+
 | Exit | Meaning |
 |---|---|
 | 0 | Successful discovery with exact `--help` or `--capabilities --json`, or a complete reported legacy Q218 campaign `PASS`. |
@@ -49,7 +53,9 @@ Changing files concurrently remains outside an atomic snapshot guarantee.
 | 2 | Invalid arguments or receipt, a read error, or an observed output failure. |
 
 Discovery reads no receipt. Exit 1 on a typed receipt reports its recorded
-outcome, which may be unevaluated. Invalid argument shapes print fixed usage.
+outcome, which may be unevaluated. In the Single-JS dry-run example,
+`NOT_EVALUATED` means that no evaluation is reported; it establishes neither
+functional acceptance nor failure. Invalid argument shapes print fixed usage.
 Rejection diagnostics use fixed codes and omit exception text.
 
 `projectRunSummary(receipt)` is the synchronous pure API. It accepts parsed JSON
