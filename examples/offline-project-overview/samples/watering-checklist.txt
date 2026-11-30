@@ -1,0 +1,6 @@
+Watering checklist
+- Check the soil.
+- Record the date.
+- Review observations.
+
+Fictional example. Not an actual project artifact.

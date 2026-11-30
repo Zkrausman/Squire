@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 246" role="img" aria-labelledby="title description">
+  <title id="title">Fictional garden bed layout</title>
+  <desc id="description">An herb bed on the left and a flower bed on the right, separated by a walking path.</desc>
+  <rect width="480" height="246" fill="#e5e3cc" rx="12"/>
+  <rect x="18" y="18" width="444" height="210" fill="#d3c5a3" stroke="#4b5843" stroke-width="3" rx="8"/>
+  <rect x="37" y="37" width="150" height="172" fill="#6a8b5c" stroke="#40513a" stroke-width="3" rx="7"/>
+  <rect x="293" y="37" width="150" height="172" fill="#8b7651" stroke="#4f462e" stroke-width="3" rx="7"/>
+  <path d="M203 37 H277 V209 H203 Z" fill="#f6e8cd" stroke="#74664c" stroke-width="2"/>
+  <g fill="#dbe7a8" stroke="#354e31" stroke-width="2">
+    <circle cx="76" cy="76" r="15"/><circle cx="148" cy="76" r="15"/>
+    <circle cx="76" cy="123" r="15"/><circle cx="148" cy="123" r="15"/>
+    <circle cx="76" cy="170" r="15"/><circle cx="148" cy="170" r="15"/>
+  </g>
+  <g fill="#f8d49e" stroke="#6b4339" stroke-width="2">
+    <circle cx="330" cy="76" r="15"/><circle cx="404" cy="76" r="15"/>
+    <circle cx="330" cy="123" r="15"/><circle cx="404" cy="123" r="15"/>
+    <circle cx="330" cy="170" r="15"/><circle cx="404" cy="170" r="15"/>
+  </g>
+  <rect x="74" y="43" width="76" height="23" rx="5" fill="#f6e8cd"/>
+  <rect x="329" y="43" width="78" height="23" rx="5" fill="#f6e8cd"/>
+  <g font-family="system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle" fill="#273321">
+    <text x="112" y="59">Herbs</text><text x="368" y="59">Flowers</text>
+    <text x="240" y="128" transform="rotate(-90 240 128)">Walking path</text>
+  </g>
+</svg>
