@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squire · Fictional artifact record design</title>
+  <style>
+    :root { color-scheme: dark; --bg: #151b24; --panel: #202b38; --text: #f4f6f8;
+      --muted: #c1cbd8; --line: #65778b; --link: #b9deff; --focus: #ffda91;
+      --accepted: #baedcd; --revision: #ffb9ab; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg);
+      font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+    .wrap { width: min(100% - 2rem, 66rem); margin-inline: auto; }
+    header.site { border-bottom: 1px solid var(--line); padding-block: 1rem; }
+    .brand { margin: 0; font-weight: 700; }
+    .notice { color: var(--focus); margin: .25rem 0 0; }
+    main { padding-block: 2.25rem 3rem; }
+    h1, h2, h3 { line-height: 1.25; margin: 0; }
+    h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
+    h2 { font-size: 1.35rem; margin-top: 2.2rem; }
+    h3 { font-size: 1.13rem; }
+    p { margin: .55rem 0; }
+    .intro { color: var(--muted); max-width: 64ch; }
+    a { color: var(--link); text-underline-offset: .2em; }
+    a:focus-visible { outline: .2rem solid var(--focus); outline-offset: .2rem; }
+    .skip { position: absolute; inset: 1rem auto auto 1rem; padding: .65rem 1rem;
+      background: var(--panel); border: 1px solid var(--focus); }
+    .skip:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px;
+      overflow: hidden; white-space: nowrap; }
+    .links { display: flex; flex-wrap: wrap; gap: .6rem 1.3rem; margin-top: 1rem; }
+    .ledger { display: grid; gap: .9rem; margin-top: 1rem; }
+    article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 1.15rem; background: var(--panel); border: 1px solid var(--line);
+      border-radius: .75rem; padding: 1.15rem; }
+    .source { color: var(--muted); margin-top: .35rem; }
+    .fields { display: grid; grid-template-columns: minmax(0, 7.25rem) minmax(0, 1fr);
+      gap: .45rem .7rem; margin: 0; }
+    .fields dt { color: var(--muted); }
+    .fields dd { margin: 0; }
+    .state { display: inline-block; border: 1px solid currentColor; border-radius: .3rem;
+      padding: .05rem .5rem; font-weight: 650; }
+    .accepted { color: var(--accepted); }
+    .revision { color: var(--revision); }
+    .unknown { color: var(--muted); }
+    .note { color: var(--muted); font-size: .9rem; grid-column: 1 / -1;
+      border-top: 1px solid var(--line); padding-top: .65rem; margin: 0; }
+    .explain { max-width: 68ch; color: var(--muted); }
+    footer { color: var(--muted); border-top: 1px solid var(--line); padding-block: 1rem 2rem; }
+    @media(max-width: 47rem) { article { grid-template-columns: minmax(0, 1fr); } }
+    @media(max-width: 24rem) {
+      .fields { display: block; } .fields dt { margin-top: .5rem; }
+      .fields dd { margin-top: .15rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to sample records</a>
+  <header class="site"><div class="wrap">
+    <p class="brand">Squire / Artifact record proof</p>
+    <p class="notice">Fictional sample · Proposed format · Not connected to a project</p>
+  </div></header>
+  <main class="wrap" id="main" tabindex="-1">
+    <h1>Community reading cards</h1>
+    <p class="intro">A manually written view of three fictional human records.
+      The sample JSON is an illustration only; this page does not load or
+      interpret it. The supplied source label is not authenticated provenance.</p>
+    <nav class="links" aria-label="Sample references">
+      <a href="sample-records.json">Open fictional record example (JSON)</a>
+      <a href="#meaning">Read status explanation</a>
+    </nav>
+    <section aria-labelledby="ledger-heading">
+      <h2 id="ledger-heading">Supplied records</h2>
+      <div class="ledger">
+        <article aria-labelledby="record-a">
+          <div><h3 id="record-a">Reading circle guide</h3>
+            <p class="source">Source: Fictional meeting record A</p></div>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd>Available</dd>
+            <dt>Review state</dt><dd><span class="state accepted">Accepted</span></dd>
+            <dt>Artifact</dt><dd><a href="samples/reading-circle-guide.txt">Open reading circle guide (text)</a></dd>
+          </dl>
+          <p class="note">The fictional record states acceptance; the saved copy itself does not prove acceptance or quality.</p>
+        </article>
+        <article aria-labelledby="record-b">
+          <div><h3 id="record-b">Discussion prompts</h3>
+            <p class="source">Source: Fictional meeting record B</p></div>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd>Available</dd>
+            <dt>Review state</dt><dd><span class="state unknown">Unknown</span></dd>
+            <dt>Artifact</dt><dd><a href="samples/discussion-prompts.txt">Open discussion prompts (text)</a></dd>
+          </dl>
+          <p class="note">A copy can be read even when the review state is unknown. It is not labeled pending without an explicit record.</p>
+        </article>
+        <article aria-labelledby="record-c">
+          <div><h3 id="record-c">Room layout note</h3>
+            <p class="source">Source: Fictional meeting record C</p></div>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd><span class="state unknown">Unknown</span></dd>
+            <dt>Review state</dt><dd><span class="state revision">Revision requested</span></dd>
+            <dt>Artifact</dt><dd>No supplied copy reference</dd>
+          </dl>
+          <p class="note">The fictional record retains the stated review choice, but no copy can be opened. Neither status is inferred from the other.</p>
+        </article>
+      </div>
+    </section>
+    <section id="meaning" aria-labelledby="meaning-heading">
+      <h2 id="meaning-heading">What the states mean</h2>
+      <p class="explain">Available means the example record names an associated
+        copy. Unknown means a field is not established. A review state is the
+        choice or status explicitly supplied by the fictional human record.
+        It is not a verified approval, quality result, or action. These are
+        descriptive labels, not buttons.</p>
+    </section>
+  </main>
+  <footer><div class="wrap">Static text and fixed local example links.
+    No record is loaded, modified, or submitted; no live status or actual
+    human acceptance is represented.</div></footer>
+</body>
+</html>

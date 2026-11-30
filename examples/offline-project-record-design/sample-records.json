@@ -1,0 +1,27 @@
+{
+  "schema": "squire-static-artifact-record-example-v1",
+  "project_title": "Community reading cards",
+  "records": [
+    {
+      "title": "Reading circle guide",
+      "source_title": "Fictional meeting record A",
+      "availability": "available",
+      "review_state": "accepted",
+      "artifact_ref": "samples/reading-circle-guide.txt"
+    },
+    {
+      "title": "Discussion prompts",
+      "source_title": "Fictional meeting record B",
+      "availability": "available",
+      "review_state": "unknown",
+      "artifact_ref": "samples/discussion-prompts.txt"
+    },
+    {
+      "title": "Room layout note",
+      "source_title": "Fictional meeting record C",
+      "availability": "unknown",
+      "review_state": "revision_requested",
+      "artifact_ref": null
+    }
+  ]
+}
