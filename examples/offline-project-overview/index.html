@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squire · Offline project overview (fictional example)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #151b24; --panel: #202b38; --text: #f4f6f8; --muted: #c1cbd8;
+      --line: #65778b; --link: #b9deff; --focus: #ffda91;
+      --ok: #baedcd; --pending: #f8db9f; --revision: #ffb9ab;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+      font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere; }
+    a { color: var(--link); text-underline-offset: .22em; }
+    a:focus-visible { outline: .2rem solid var(--focus); outline-offset: .2rem; }
+    .skip { position: absolute; inset: 1rem auto auto 1rem; padding: .65rem 1rem;
+      background: var(--panel); border: 1px solid var(--focus); }
+    .skip:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px;
+      overflow: hidden; white-space: nowrap; }
+    .wrap { width: min(100% - 2rem, 72rem); margin-inline: auto; }
+    .site-header { border-bottom: 1px solid var(--line); }
+    .header-inner { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap;
+      justify-content: space-between; padding-block: 1rem; }
+    .brand { font-weight: 750; letter-spacing: .03em; }
+    .fixture { font-size: .9rem; color: var(--pending); margin: 0; }
+    nav ul { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; padding: 0;
+      list-style: none; margin: 0; }
+    main { padding-block: 2.25rem 4rem; }
+    .eyebrow { color: var(--muted); font-size: .84rem; letter-spacing: .08em;
+      text-transform: uppercase; font-weight: 650; margin: 0 0 .4rem; }
+    h1, h2, h3 { line-height: 1.25; letter-spacing: -.02em; margin: 0; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { font-size: 1.45rem; margin-bottom: .8rem; }
+    h3 { font-size: 1.18rem; }
+    .intro { max-width: 58ch; color: var(--muted); margin: .8rem 0 1.4rem; }
+    .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .8rem; margin: 0 0 2rem; }
+    .summary div { background: var(--panel); border: 1px solid var(--line);
+      border-radius: .7rem; padding: 1rem; }
+    .summary dt { color: var(--muted); font-size: .9rem; }
+    .summary dd { font-size: 1.65rem; font-weight: 700; margin: .15rem 0 0; }
+    .summary small { display: block; color: var(--muted); font-weight: 400;
+      font-size: .86rem; }
+    section + section { margin-top: 2.6rem; }
+    .section-help { color: var(--muted); margin: -.35rem 0 1rem; }
+    .artifact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem; align-items: start; }
+    .artifact { min-width: 0; border: 1px solid var(--line); border-radius: .85rem;
+      padding: 1.15rem; background: var(--panel); }
+    .artifact header { display: flex; flex-wrap: wrap; align-items: baseline;
+      gap: .35rem .65rem; justify-content: space-between; }
+    .kind { color: var(--muted); font-size: .84rem; margin: 0; }
+    .description { color: var(--muted); margin: .45rem 0 1rem; }
+    .fields { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr);
+      column-gap: .75rem; row-gap: .3rem; margin: 0 0 1rem; font-size: .93rem; }
+    .fields dt { color: var(--muted); }
+    .fields dd { margin: 0; }
+    .state { display: inline-block; border: 1px solid currentColor; border-radius: .35rem;
+      padding: .06rem .45rem; font-weight: 650; }
+    .accepted { color: var(--ok); } .pending { color: var(--pending); }
+    .revision { color: var(--revision); } .neutral { color: var(--muted); }
+    .note { margin: .75rem 0 0; font-size: .9rem; }
+    .preview { background: var(--bg); border: 1px solid var(--line);
+      border-radius: .55rem; padding: .85rem; margin: 0 0 1rem; }
+    .preview figcaption { margin-top: .5rem; color: var(--muted); font-size: .85rem; }
+    .preview pre { margin: 0; white-space: pre-wrap; font: .9rem/1.5 ui-monospace, monospace; }
+    .preview img { display: block; max-width: 100%; height: auto; border-radius: .3rem; }
+    .open { display: inline-block; padding-block: .5rem; font-weight: 650; }
+    .missing { border-style: dashed; }
+    .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+    .legend div { background: var(--panel); border: 1px solid var(--line);
+      border-radius: .65rem; padding: 1rem; }
+    .legend dt { font-weight: 700; }
+    .legend dd { margin: .35rem 0 0; color: var(--muted); font-size: .92rem; }
+    footer { color: var(--muted); border-top: 1px solid var(--line);
+      padding-block: 1rem 2rem; font-size: .9rem; }
+    @media (max-width: 45rem) {
+      .artifact-grid, .legend, .summary { grid-template-columns: minmax(0, 1fr); }
+      .header-inner { align-items: flex-start; }
+    }
+    @media (max-width: 25rem) {
+      .fields { display: block; }
+      .fields dt { margin-top: .5rem; }
+      .fields dd { margin-top: .15rem; }
+    }
+    @media print {
+      :root { color-scheme: light; --bg: #fff; --panel: #fff; --text: #111;
+        --muted: #333; --line: #888; --link: #124579; --ok: #165d36;
+        --pending: #704800; --revision: #842b20; }
+      .artifact-grid { display: block; }
+      .artifact { margin-bottom: .8rem; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to project overview</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div>
+        <div class="brand">Squire / Project overview</div>
+        <p class="fixture">Fictional sample · Offline demonstration · No live status</p>
+      </div>
+      <nav aria-label="Project sections">
+        <ul><li><a href="#artifacts">Artifacts</a></li><li><a href="#meaning">Status meanings</a></li></ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <p class="eyebrow">Illustrative project / G-01</p>
+    <h1>Garden note kit</h1>
+    <p class="intro">A fictional set of reference and planning materials. Inspect a
+      saved example artifact and the separately stated review outcome. Nothing
+      here describes a real project, current process, or actual review decision.</p>
+    <dl class="summary" aria-label="Illustrative artifact counts">
+      <div><dt>Artifacts with a saved example copy</dt><dd>3 <small>of 4 listed items</small></dd></div>
+      <div><dt>Example review outcomes recorded</dt><dd>2 <small>1 accepted; 1 revision requested</small></dd></div>
+      <div><dt>Example awaiting review</dt><dd>1 <small>1 other item has no recorded artifact</small></dd></div>
+    </dl>
+    <section id="artifacts" aria-labelledby="artifacts-heading">
+      <h2 id="artifacts-heading">Artifacts</h2>
+      <p class="section-help">An available copy can be opened even when review is pending.
+        A listed item with no recorded copy has no artifact link.</p>
+      <div class="artifact-grid">
+        <article class="artifact" aria-labelledby="planting-heading">
+          <header><h3 id="planting-heading">Planting reference</h3><p class="kind">Text · Example A</p></header>
+          <p class="description">A short reference card for a small fictional garden.</p>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd>Available in this example</dd>
+            <dt>Review outcome</dt><dd><span class="state accepted">Accepted</span></dd>
+            <dt>Review evidence</dt><dd>Illustrative recorded choice</dd>
+          </dl>
+          <figure class="preview">
+            <pre>Garden note kit
+Plan a small herb bed.
+Keep labels readable.
+Leave room for a path.</pre>
+            <figcaption>Preview of the local example text.</figcaption>
+          </figure>
+          <a class="open" href="samples/planting-reference.txt">Open planting reference (text)</a>
+          <p class="note">Fictional review note: the reference text is clear and complete for this example.</p>
+        </article>
+        <article class="artifact" aria-labelledby="layout-heading">
+          <header><h3 id="layout-heading">Bed layout</h3><p class="kind">SVG illustration · Example B</p></header>
+          <p class="description">A local image showing two planting beds and a central path.</p>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd>Available in this example</dd>
+            <dt>Review outcome</dt><dd><span class="state pending">Pending</span></dd>
+            <dt>Review evidence</dt><dd>No review decision shown</dd>
+          </dl>
+          <figure class="preview">
+            <img src="samples/bed-layout.svg" width="480" height="246"
+                 alt="Plan view with a herb bed on the left, a walking path in the middle, and a flower bed on the right.">
+            <figcaption>Local example image; not a reviewed physical plan.</figcaption>
+          </figure>
+          <a class="open" href="samples/bed-layout.svg">Open bed layout (image)</a>
+          <p class="note">A saved illustration does not establish suitability or acceptance.</p>
+        </article>
+        <article class="artifact" aria-labelledby="watering-heading">
+          <header><h3 id="watering-heading">Watering checklist</h3><p class="kind">Text · Example C</p></header>
+          <p class="description">A checklist retained so a reader can inspect the requested correction.</p>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd>Available in this example</dd>
+            <dt>Review outcome</dt><dd><span class="state revision">Revision requested</span></dd>
+            <dt>Review evidence</dt><dd>Illustrative recorded choice</dd>
+          </dl>
+          <figure class="preview">
+            <pre>Watering checklist
+- Check the soil.
+- Record the date.
+- Review observations.</pre>
+            <figcaption>Preview of the local example text.</figcaption>
+          </figure>
+          <a class="open" href="samples/watering-checklist.txt">Open watering checklist (text)</a>
+          <p class="note">Fictional review note: add a space for the observation itself.</p>
+        </article>
+        <article class="artifact missing" aria-labelledby="seasonal-heading">
+          <header><h3 id="seasonal-heading">Seasonal notes</h3><p class="kind">Text · Example D</p></header>
+          <p class="description">A listed item without a saved example copy.</p>
+          <dl class="fields">
+            <dt>Saved copy</dt><dd><span class="state neutral">Not reported</span></dd>
+            <dt>Review outcome</dt><dd><span class="state neutral">Unknown</span></dd>
+            <dt>Review evidence</dt><dd>Not reported</dd>
+          </dl>
+          <p class="note">No artifact is available to open in this example. Missing evidence
+            does not establish rejection, completion, or a review in progress.</p>
+        </article>
+      </div>
+    </section>
+    <section id="meaning" aria-labelledby="meaning-heading">
+      <h2 id="meaning-heading">Status meanings</h2>
+      <dl class="legend">
+        <div><dt>Available</dt><dd>A link to the selected example copy is present.
+          This says nothing about quality or correctness.</dd></div>
+        <div><dt>Accepted / Revision requested</dt><dd>A choice is explicitly
+          stated in the fictional record. No choice is inferred from a saved file.</dd></div>
+        <div><dt>Pending</dt><dd>This example explicitly states that review is
+          awaiting a decision; a missing decision alone would not establish pending review.</dd></div>
+        <div><dt>Unknown / Not reported</dt><dd>The example provides no supporting
+          information. Nothing is inferred from its absence.</dd></div>
+      </dl>
+    </section>
+  </main>
+  <footer><div class="wrap">Static, fictional content only. No account, service,
+    job, process, live state, runtime or review controls are connected.</div></footer>
+</body>
+</html>
