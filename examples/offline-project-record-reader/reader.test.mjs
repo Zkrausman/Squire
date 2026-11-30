@@ -1,0 +1,263 @@
+// Synthetic checks for this fictional local example only, not a browser test.
+// No user-selected files, real records or artifact copies are read here.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+const sampleBytes = readFileSync(new URL('./sample-records.json', import.meta.url));
+const sample = JSON.parse(sampleBytes);
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length, 1);
+const inlineScript = scripts[0][1];
+
+// Minimal inert DOM double for the exact trusted example script. It models
+// selected files, text, child replacement and the change callback, not layout,
+// browser parsing, event scheduling, accessibility or real file selection.
+class Element {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.text = '';
+    this.className = '';
+    this.files = [];
+    this.change = null;
+  }
+  set textContent(value) {
+    this.text = String(value);
+    this.children = [];
+  }
+  get textContent() {
+    return this.text + this.children.map(child => child.textContent).join('');
+  }
+  append(...nodes) {
+    for (const node of nodes) {
+      this.children.push(...(node.tag === 'fragment' ? node.children : [node]));
+    }
+  }
+  replaceChildren(...nodes) {
+    this.text = '';
+    this.children = [];
+    this.append(...nodes);
+  }
+  addEventListener(name, handler) {
+    assert.equal(name, 'change');
+    assert.equal(this.change, null);
+    this.change = handler;
+  }
+}
+
+const asSelectedFile = content => {
+  const bytes = Buffer.from(content);
+  return {
+    size: bytes.length,
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
+};
+const changedSample = edit => {
+  const data = structuredClone(sample);
+  edit(data);
+  return JSON.stringify(data);
+};
+
+function reader() {
+  const refs = new Map(['record-file', 'status', 'project-label', 'records']
+    .map(id => [id, new Element(id)]));
+  const createdTags = [];
+  const document = {
+    getElementById(id) {
+      assert(refs.has(id));
+      return refs.get(id);
+    },
+    createElement(tag) {
+      assert(['article', 'div', 'h3', 'p', 'dl', 'dt', 'dd'].includes(tag));
+      createdTags.push(tag);
+      return new Element(tag);
+    },
+    createDocumentFragment() { return new Element('fragment'); },
+  };
+  runInNewContext(inlineScript, {document, TextDecoder}, {timeout: 1000});
+  const input = refs.get('record-file');
+  return {
+    status: refs.get('status'),
+    project: refs.get('project-label'),
+    rows: refs.get('records'),
+    createdTags,
+    select(...files) {
+      input.files = files;
+      return input.change();
+    },
+  };
+}
+
+function assertCleared(view, messagePattern = /No records displayed\.|No example selected\./) {
+  assert.equal(view.project.textContent, 'No example displayed.');
+  assert.equal(view.rows.children.length, 0);
+  assert.match(view.status.textContent, messagePattern);
+}
+function rowFields(card) {
+  const title = card.children[0];
+  const list = card.children[1];
+  assert.equal(card.tag, 'article');
+  assert.equal(title.children[0].tag, 'h3');
+  assert.equal(list.tag, 'dl');
+  assert.deepEqual(list.children.map(node => node.tag), ['dt', 'dd', 'dt', 'dd', 'dt', 'dd']);
+  return [
+    title.children[0].textContent, title.children[1].textContent,
+    ...list.children.map(node => node.textContent),
+  ];
+}
+
+test('bundled fictional sample displays independent reported fields', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  assert.equal(view.project.textContent, 'Community reading cards');
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+  assert.deepEqual(view.rows.children.map(rowFields), [
+    ['Reading circle guide', 'Source: Fictional meeting record A',
+      'Saved copy (reported)', 'Available', 'Review (reported)', 'Accepted',
+      'Reference label', 'samples/reading-circle-guide.txt'],
+    ['Discussion prompts', 'Source: Fictional meeting record B',
+      'Saved copy (reported)', 'Available', 'Review (reported)', 'Unknown',
+      'Reference label', 'samples/discussion-prompts.txt'],
+    ['Room layout note', 'Source: Fictional meeting record C',
+      'Saved copy (reported)', 'Unknown', 'Review (reported)', 'Revision requested',
+      'Reference label', 'No supplied reference'],
+  ]);
+  assert(!view.createdTags.includes('a'));
+});
+
+test('explicit pending and rejected choices and unavailable copy stay distinct', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].review_state = 'pending';
+    data.records[1].review_state = 'rejected';
+    data.records[2].availability = 'unavailable';
+  })));
+  const fields = view.rows.children.map(rowFields);
+  assert.deepEqual(fields.map(row => [row[3], row[5], row[7]]), [
+    ['Available', 'Pending', 'samples/reading-circle-guide.txt'],
+    ['Available', 'Rejected', 'samples/discussion-prompts.txt'],
+    ['Unavailable', 'Revision requested', 'No supplied reference'],
+  ]);
+});
+
+test('explicit empty list is not an invalid record or inferred decision', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assert.equal(view.project.textContent, sample.project_title);
+  assert.equal(view.rows.children.length, 0);
+  assert.equal(view.status.textContent, 'Example has no supplied records.');
+});
+
+test('ordinary Unicode display labels are retained exactly', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Fictional café reading';
+    data.records[0].title = 'Café notes';
+  })));
+  assert.equal(view.project.textContent, 'Fictional café reading');
+  assert.equal(rowFields(view.rows.children[0])[0], 'Café notes');
+});
+
+test('ordinary malformed or unsupported examples clear previously displayed rows', async t => {
+  const cases = [
+    ['unfinished JSON', '{'],
+    ['unsupported identifier', changedSample(data => { data.schema = 'other-example'; })],
+    ['missing source label', changedSample(data => { delete data.records[0].source_title; })],
+    ['extra record field', changedSample(data => { data.records[0].extra = 'example'; })],
+    ['unsupported review state', changedSample(data => { data.records[0].review_state = 'done'; })],
+    ['blank project label', changedSample(data => { data.project_title = ' '; })],
+    ['overlong label', changedSample(data => { data.records[0].title = 'x'.repeat(121); })],
+    ['too many rows', changedSample(data => { data.records = Array(33).fill(data.records[0]); })],
+    ['duplicate root key', JSON.stringify(sample).replace('"schema":', '"schema":"example","schema":')],
+    ['non-null reference on unknown copy', changedSample(data => {
+      data.records[2].artifact_ref = 'samples/reading-circle-guide.txt';
+    })],
+    ['available copy without reference', changedSample(data => { data.records[0].artifact_ref = null; })],
+    ['unlisted fictional reference', changedSample(data => { data.records[0].artifact_ref = 'samples/other-note.txt'; })],
+  ];
+  for (const [name, content] of cases) {
+    await t.test(name, async () => {
+      const view = reader();
+      await view.select(asSelectedFile(sampleBytes));
+      assert.equal(view.rows.children.length, 3);
+      await view.select(asSelectedFile(content));
+      assertCleared(view, /^Unsupported or malformed example\. No records displayed\.$/);
+    });
+  }
+});
+
+test('empty or oversize selection is rejected before reading', async t => {
+  for (const size of [0, 16385]) {
+    await t.test(String(size), async () => {
+      const view = reader();
+      await view.select(asSelectedFile(sampleBytes));
+      let reads = 0;
+      await view.select({
+        size,
+        arrayBuffer: async () => { reads++; return new ArrayBuffer(0); },
+      });
+      assert.equal(reads, 0);
+      assertCleared(view, /^Example must be nonempty and at most 16 KiB\. No records displayed\.$/);
+    });
+  }
+});
+
+test('a selected file read failure clears the previous example', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  await view.select({
+    size: 5,
+    arrayBuffer: async () => { throw Error('fictional read failure'); },
+  });
+  assertCleared(view, /^Unsupported or malformed example\. No records displayed\.$/);
+});
+
+test('empty selection and an unsupported second file clear the old display', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  await view.select();
+  assertCleared(view);
+  await view.select(asSelectedFile(sampleBytes));
+  await view.select(asSelectedFile(sampleBytes), asSelectedFile(sampleBytes));
+  assertCleared(view);
+});
+
+function pendingSample() {
+  let complete;
+  const wait = new Promise(resolve => { complete = resolve; });
+  return {
+    file: {size: sampleBytes.length, arrayBuffer: () => wait},
+    complete: () => complete(sampleBytes.buffer.slice(sampleBytes.byteOffset,
+      sampleBytes.byteOffset + sampleBytes.byteLength)),
+  };
+}
+
+test('selection replacement clears the previous display and ignores a late successful read', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  assert.equal(view.rows.children.length, 0);
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Second fictional selection';
+  })));
+  delayed.complete();
+  await oldTurn;
+  assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.rows.children.length, 3);
+});
+
+test('a late read cannot restore an older selection after a rejected replacement', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile('{'));
+  assertCleared(view);
+  delayed.complete();
+  await oldTurn;
+  assertCleared(view);
+});
