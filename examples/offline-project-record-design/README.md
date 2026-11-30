@@ -39,7 +39,16 @@ neutral examples and have no external dependencies. The static display
 uses only links to those exact bundled examples and the sample JSON;
 a row without a copy reference has no artifact link.
 
-## Acceptance criteria for a separately approved bounded reader
+## Acceptance criteria for a broader, separately approved reader
+
+**Later source milestone — 30 November 2026:** a separate
+[fictional record reader](../offline-project-record-reader/README.md) now
+reads one explicitly selected fictional JSON example and shows supplied
+fields and fixed reference strings as text ([PR 332](https://github.com/Zkrausman/Squire/pull/332)
+and [PR 333](https://github.com/Zkrausman/Squire/pull/333)). That reader
+neither opens nor links the referenced artifacts. Its synthetic checks do
+not establish actual browser or human acceptance. The criteria below still
+apply to any broader artifact-opening or real-record proposal.
 
 A later implementation remains dependent on Zack approving a precise
 record format and a concrete authorized sample. This proposal is not
