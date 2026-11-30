@@ -40,6 +40,20 @@ display. This is not a general-purpose untrusted-data viewer, source or
 review authenticator, real artifact access route, or installed Squire
 feature.
 
+## Synthetic developer checks
+
+From the repository root with Node 24, run the example-specific test:
+
+```sh
+node --test examples/offline-project-record-reader/reader.test.mjs
+```
+
+The test reads only the bundled fictional JSON and exact local HTML script,
+using an inert DOM double for synthetic selection, rendering, rejection and
+selection-replacement checks. It does not launch a browser, open artifacts,
+read user files or contact any service. Passing results are not proof of
+browser file-picker behavior, visual readability or human acceptance.
+
 ## Human inspection
 
 Try the bundled fictional file and confirm the three rows: an available
