@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squire · Offline fictional artifact record reader</title>
+  <style>
+    :root { color-scheme: dark; --bg: #151b24; --panel: #202b38; --text: #f4f6f8;
+      --muted: #c1cbd8; --line: #65778b; --focus: #ffda91; --positive: #baedcd;
+      --warning: #ffb9ab; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg);
+      font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+    .wrap { width: min(100% - 2rem, 64rem); margin-inline: auto; }
+    header.site, footer { border-bottom: 1px solid var(--line); padding-block: 1rem; }
+    header p { margin: 0; } .brand { font-weight: 700; }
+    .notice { color: var(--focus); margin-top: .25rem; }
+    main { padding-block: 2rem 3rem; }
+    h1, h2, h3 { line-height: 1.25; margin: 0; }
+    h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
+    h2 { font-size: 1.35rem; margin-top: 1.8rem; }
+    h3 { font-size: 1.12rem; }
+    .intro, .help, .source, footer { color: var(--muted); }
+    .intro { max-width: 66ch; }
+    .selection { margin-top: 1.5rem; padding: 1rem; border: 1px solid var(--line);
+      border-radius: .75rem; background: var(--panel); }
+    label { display: block; font-weight: 700; margin-bottom: .4rem; }
+    input[type=file] { max-width: 100%; font: inherit; padding: .45rem 0; }
+    input:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
+      outline-offset: .2rem; }
+    code { font-size: .95em; overflow-wrap: anywhere; }
+    .help, .status { margin: .4rem 0 0; }
+    .status { font-weight: 650; }
+    .ledger { display: grid; gap: .8rem; margin-top: 1rem; }
+    article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      gap: 1rem; background: var(--panel); border: 1px solid var(--line);
+      border-radius: .75rem; padding: 1rem; }
+    .source { margin: .4rem 0 0; }
+    dl { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+      gap: .45rem .75rem; margin: 0; }
+    dt { color: var(--muted); } dd { margin: 0; }
+    .state { font-weight: 700; }
+    .accepted { color: var(--positive); }
+    .revision_requested, .rejected { color: var(--warning); }
+    .pending, .unknown { color: var(--muted); }
+    footer { border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: 2rem; }
+    @media(max-width: 44rem) { article { grid-template-columns: minmax(0, 1fr); } }
+    @media(max-width: 25rem) { dl { display: block; } dt { margin-top: .5rem; } }
+  </style>
+</head>
+<body>
+  <header class="site"><div class="wrap">
+    <p class="brand">Squire / Offline record reader</p>
+    <p class="notice">Fictional samples only · No live connection</p>
+  </div></header>
+  <main class="wrap">
+    <h1>Read supplied artifact records</h1>
+    <p class="intro">Choose the bundled fictional JSON example. This page reads
+      only the small file you select and displays its stated fields as text.
+      It does not inspect, open or verify any referenced artifact, or connect
+      to an actual project.</p>
+    <div class="selection">
+      <label for="record-file">Choose fictional record JSON</label>
+      <input id="record-file" type="file" accept=".json,application/json" aria-describedby="file-help">
+      <p id="file-help" class="help">Select <code>sample-records.json</code> beside this
+        page (up to 16 KiB). Unsupported input clears the previous display.
+        Artifact reference labels are not links.</p>
+      <p id="status" class="status" role="status" aria-live="polite">No example selected.</p>
+    </div>
+    <noscript><p>This local reader needs JavaScript to display a selected example.
+      No records are displayed while JavaScript is disabled.</p></noscript>
+    <section aria-labelledby="project-heading">
+      <h2 id="project-heading">Supplied record</h2>
+      <p id="project-label" class="intro">No example selected.</p>
+      <div id="records" class="ledger"></div>
+    </section>
+    <section aria-labelledby="meaning-heading">
+      <h2 id="meaning-heading">Reading the states</h2>
+      <p class="intro">Availability and review are independent fields supplied
+        by the selected example. Unknown means that field is not established.
+        Pending is an explicitly stated non-decision. Accepted, rejected or
+        revision requested are the supplied choices, not verified approval or
+        quality. A displayed reference never proves the referenced copy exists.
+        Source labels are not authenticated provenance.</p>
+    </section>
+  </main>
+  <footer><div class="wrap">Read-only fictional example. No record is
+    modified or submitted; no network, service or live status is connected.
+    Close the page to discard the display.</div></footer>
+  <script>
+    'use strict';
+    (() => {
+      const MAX_BYTES = 16 * 1024;
+      const MAX_RECORDS = 32;
+      const MAX_LABEL = 120;
+      const SCHEMA = 'squire-static-artifact-record-example-v1';
+      const ROOT_KEYS = ['schema', 'project_title', 'records'];
+      const ROW_KEYS = ['title', 'source_title', 'availability', 'review_state', 'artifact_ref'];
+      const AVAILABILITY = new Map([['available', 'Available'], ['unavailable', 'Unavailable'], ['unknown', 'Unknown']]);
+      const REVIEW = new Map([['accepted', 'Accepted'], ['revision_requested', 'Revision requested'],
+        ['rejected', 'Rejected'], ['pending', 'Pending'], ['unknown', 'Unknown']]);
+      const REFERENCES = new Set(['samples/reading-circle-guide.txt', 'samples/discussion-prompts.txt']);
+      const invalid = () => { throw new Error('UNSUPPORTED_EXAMPLE'); };
+
+      // A bounded parser for just the example data types: decoded strings, null,
+      // arrays and objects. It rejects duplicate decoded keys before validation.
+      function parseExampleJson(text) {
+        let i = 0;
+        const spaces = () => { while (i < text.length && /[ \t\r\n]/.test(text[i])) i++; };
+        const peek = () => { spaces(); return text[i]; };
+        const take = expected => { if (peek() !== expected) invalid(); i++; };
+        function string() {
+          spaces();
+          if (text[i] !== '"') invalid();
+          const start = i++;
+          while (i < text.length) {
+            const c = text[i++];
+            if (c === '\\') { if (i >= text.length) invalid(); i++; }
+            else if (c === '"') {
+              try { return JSON.parse(text.slice(start, i)); } catch { invalid(); }
+            }
+          }
+          invalid();
+        }
+        function value(depth) {
+          if (depth > 3) invalid();
+          const first = peek();
+          if (first === '"') return string();
+          if (first === '{') {
+            take('{');
+            const result = Object.create(null);
+            let count = 0;
+            if (peek() === '}') { take('}'); return result; }
+            while (true) {
+              const key = string();
+              if (++count > 5 || Object.hasOwn(result, key)) invalid();
+              take(':');
+              result[key] = value(depth + 1);
+              if (peek() === '}') { take('}'); return result; }
+              take(',');
+            }
+          }
+          if (first === '[') {
+            take('[');
+            const result = [];
+            if (peek() === ']') { take(']'); return result; }
+            while (true) {
+              if (result.length >= MAX_RECORDS) invalid();
+              result.push(value(depth + 1));
+              if (peek() === ']') { take(']'); return result; }
+              take(',');
+            }
+          }
+          if (text.slice(i, i + 4) === 'null') { i += 4; return null; }
+          invalid();
+        }
+        const result = value(0);
+        spaces();
+        if (i !== text.length) invalid();
+        return result;
+      }
+
+      function exactObject(value, keys) {
+        return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+          Object.keys(value).length === keys.length &&
+          keys.every(key => Object.hasOwn(value, key));
+      }
+      function label(value) {
+        return typeof value === 'string' && value.length <= MAX_LABEL &&
+          value.trim().length > 0 && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value) &&
+          value.isWellFormed();
+      }
+      function validateExample(data) {
+        if (!exactObject(data, ROOT_KEYS) || data.schema !== SCHEMA ||
+            !label(data.project_title) || !Array.isArray(data.records) ||
+            data.records.length > MAX_RECORDS) invalid();
+        for (const row of data.records) {
+          if (!exactObject(row, ROW_KEYS) || !label(row.title) || !label(row.source_title) ||
+              !AVAILABILITY.has(row.availability) || !REVIEW.has(row.review_state)) invalid();
+          if (row.availability === 'available') {
+            if (!REFERENCES.has(row.artifact_ref)) invalid();
+          } else if (row.artifact_ref !== null) invalid();
+        }
+        return data;
+      }
+      function readExample(bytes) {
+        if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_BYTES) invalid();
+        let text;
+        try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+        catch { invalid(); }
+        return validateExample(parseExampleJson(text));
+      }
+
+      const input = document.getElementById('record-file');
+      const status = document.getElementById('status');
+      const project = document.getElementById('project-label');
+      const rows = document.getElementById('records');
+      let selection = 0;
+      const element = (tag, value, className) => {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        el.textContent = value;
+        return el;
+      };
+      function field(list, name, value, className) {
+        list.append(element('dt', name), element('dd', value, className));
+      }
+      function clear(message) {
+        project.textContent = 'No example displayed.';
+        rows.replaceChildren();
+        status.textContent = message;
+      }
+      function show(data) {
+        // Only fixed element names/classes and textContent are used. No input
+        // field becomes a URL, attribute name, HTML source or executable code.
+        const cards = document.createDocumentFragment();
+        for (const row of data.records) {
+          const card = document.createElement('article');
+          const title = document.createElement('div');
+          title.append(element('h3', row.title), element('p', 'Source: ' + row.source_title, 'source'));
+          const fields = document.createElement('dl');
+          field(fields, 'Saved copy (reported)', AVAILABILITY.get(row.availability));
+          field(fields, 'Review (reported)', REVIEW.get(row.review_state), 'state ' + row.review_state);
+          field(fields, 'Reference label', row.artifact_ref === null ? 'No supplied reference' : row.artifact_ref);
+          card.append(title, fields);
+          cards.append(card);
+        }
+        project.textContent = data.project_title;
+        rows.replaceChildren(cards);
+        status.textContent = data.records.length === 0 ? 'Example has no supplied records.' :
+          data.records.length + (data.records.length === 1 ? ' fictional record displayed.' : ' fictional records displayed.');
+      }
+      input.addEventListener('change', async () => {
+        const thisSelection = ++selection;
+        clear('No example selected.');
+        if (!input.files || input.files.length === 0) return;
+        if (input.files.length !== 1) { clear('Unsupported example. No records displayed.'); return; }
+        const file = input.files[0];
+        if (file.size === 0 || file.size > MAX_BYTES) {
+          clear('Example must be nonempty and at most 16 KiB. No records displayed.'); return;
+        }
+        status.textContent = 'Reading the selected example.';
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (thisSelection !== selection) return;
+          const data = readExample(bytes);
+          show(data);
+        } catch {
+          if (thisSelection === selection) clear('Unsupported or malformed example. No records displayed.');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
