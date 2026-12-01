@@ -174,3 +174,5 @@ The additive [desktop GJS/GTK4 profile](docs/desktop-profile.md) supplies a
 separate source-generation target and prompt. Prospective executable, typelib
 and library identities remain private and NOT_QUALIFIED; no desktop launcher
 or benchmark admission is enabled.
+
+[Offline software quality roadmap](docs/offline-quality-roadmap.md)
