@@ -88,3 +88,19 @@ for name, data, options, code, output, error, error_contains in NORMALIZED_CASES
     else:
         assert run.stderr == error.encode("utf-8"), (name, run)
     print("normalized CSV:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
+
+# Fixed optional UTF-8 signature compatibility regressions.
+BOM_CASES = [
+    ('BOM-prefixed valid default JSON', '\ufefftitle,author\nMoon Garden,Ada Reed\n', [], 0, '{"books": [{"author": "Ada Reed", "title": "Moon Garden"}], "count": 1}\n', ''),
+    ('BOM-prefixed author counts', '\ufefftitle,author\nMoon Garden,Ada Reed\n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}], "count": 1}\n', ''),
+    ('BOM-prefixed normalized CSV', '\ufefftitle,author\nMoon Garden,Ada Reed\n', ['--normalized-csv'], 0, 'title,author\r\nMoon Garden,Ada Reed\r\n', ''),
+    ('BOM does not validate wrong headers', '\ufeffbook,author\nMoon Garden,Ada Reed\n', [], 1, '', 'Error: expected title,author headers\n'),
+    ('interior U+FEFF field text preserved', '\ufefftitle,author\nMoon \ufeffGarden,Ada Reed\n', [], 0, '{"books": [{"author": "Ada Reed", "title": "Moon \\ufeffGarden"}], "count": 1}\n', ''),
+]
+for name, data, options, code, output, error in BOM_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
+    print("UTF-8 signature:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
