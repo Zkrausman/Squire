@@ -20,6 +20,7 @@ class Element {
     this.tag = tag;
     this.children = [];
     this.text = '';
+    this.hidden = tag === 'review-counts';
     this.className = '';
     this.files = [];
     this.change = null;
@@ -66,10 +67,15 @@ const changedSample = edit => {
   return JSON.stringify(data);
 };
 
+const reviewStates = ['accepted', 'revision_requested', 'rejected', 'pending', 'unknown'];
 function reader() {
+  const countIds = reviewStates.flatMap(state => ['review-all-' + state, 'review-visible-' + state]);
   const refs = new Map(['record-file', 'record-filter', 'availability-filter', 'review-filter', 'sort-order',
-    'restore-view', 'status', 'project-label', 'records']
+    'restore-view', 'status', 'project-label', 'records', 'review-counts', 'review-counts-note', ...countIds]
     .map(id => [id, new Element(id)]));
+  // Model the static text of the initial selection status and summary note.
+  refs.get('status').textContent = 'No example selected.';
+  refs.get('review-counts-note').textContent = 'No fictional example displayed. Review counts are unavailable.';
   const createdTags = [];
   const document = {
     getElementById(id) {
@@ -91,6 +97,12 @@ function reader() {
   const sortOrder = refs.get('sort-order');
   const restoreView = refs.get('restore-view');
   return {
+    reviewCountsTable: refs.get('review-counts'),
+    reviewCountsNote: refs.get('review-counts-note'),
+    reviewCountCells: reviewStates.map(state => ({
+      all: refs.get('review-all-' + state),
+      visible: refs.get('review-visible-' + state),
+    })),
     reviewFilter,
     sortOrder,
     restoreView,
@@ -893,4 +905,188 @@ test('late older selection cannot change the current sorted and filtered view', 
   assert.equal(view.reviewFilter.value, 'unknown');
   assert.equal(view.sortOrder.value, 'title-asc');
   assertMatching(view, ['Garden invitation'], oneMatch);
+});
+
+const bundledReviewCounts = [1, 1, 0, 0, 1];
+const zeroReviewCounts = [0, 0, 0, 0, 0];
+const unavailableReviewNote = 'No fictional example displayed. Review counts are unavailable.';
+
+function assertUnavailableReviewCounts(view) {
+  assert.equal(view.reviewCountsTable.hidden, true);
+  assert.equal(view.reviewCountsNote.textContent, unavailableReviewNote);
+  assert.deepEqual(view.reviewCountCells.map(cell => cell.all.textContent), ['', '', '', '', '']);
+  assert.deepEqual(view.reviewCountCells.map(cell => cell.visible.textContent), ['', '', '', '', '']);
+}
+
+function assertReviewCounts(view, all, visible) {
+  assert.equal(view.reviewCountsTable.hidden, false);
+  assert.deepEqual(view.reviewCountCells.map(cell => cell.all.textContent), all.map(String));
+  assert.deepEqual(view.reviewCountCells.map(cell => cell.visible.textContent), visible.map(String));
+  const allCount = all.reduce((sum, n) => sum + n, 0);
+  const visibleCount = visible.reduce((sum, n) => sum + n, 0);
+  assert.equal(view.reviewCountsNote.textContent,
+    'All records: ' + allCount + '. Currently visible: ' + visibleCount + '. Counts reflect supplied review states only.');
+  assert.equal(view.rows.children.length, visibleCount);
+}
+
+test('review count summary has semantic heading, caption, scoped table headers and all five rows', () => {
+  assert.match(html, /<section class="review-summary" aria-labelledby="review-counts-heading">/);
+  assert.match(html, /<h3 id="review-counts-heading">Reported review-state summary<\/h3>/);
+  assert.match(html, /<p id="review-counts-note" class="help">No fictional example displayed\. Review counts are unavailable\.<\/p>/);
+  assert.match(html, /<table id="review-counts" aria-describedby="review-counts-note" hidden>/);
+  assert.match(html, /<caption>Counts of supplied review labels<\/caption>/);
+  assert.match(html, /<th scope="col">Reported review state<\/th><th scope="col">All records<\/th><th scope="col">Currently visible<\/th>/);
+  const labels = ['Accepted', 'Revision requested', 'Rejected', 'Pending', 'Unknown'];
+  for (let i = 0; i < labels.length; i++) {
+    const state = reviewStates[i];
+    assert(html.includes('<tr><th scope="row">' + labels[i] + '</th><td id="review-all-' +
+      state + '"></td><td id="review-visible-' + state + '"></td></tr>'));
+  }
+  assert.match(html, /<p id="status" class="status" role="status" aria-live="polite">No example selected\.<\/p>/);
+});
+
+test('initial no-selection summary is unavailable rather than zero counts', () => {
+  const view = reader();
+  assertUnavailableReviewCounts(view);
+  assert.equal(view.status.textContent, 'No example selected.');
+  assert.equal(view.rows.children.length, 0);
+});
+
+test('bundled summary explicitly counts each review state including zeroes', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  assertMatching(view, allTitles, fullCount);
+  assertReviewCounts(view, bundledReviewCounts, bundledReviewCounts);
+});
+
+test('all five reported review states include distinct pending and unknown counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records.push({...data.records[0], title: 'Pending fictional note', review_state: 'pending'});
+    data.records.push({...data.records[1], title: 'Rejected fictional note', review_state: 'rejected'});
+  })));
+  assertReviewCounts(view, [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]);
+  assert.equal(view.status.textContent, '5 fictional records displayed.');
+});
+
+test('review summary counts repeated entries, not distinct titles', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records.push({...data.records[0]});
+  })));
+  assertReviewCounts(view, [2, 1, 0, 0, 1], [2, 1, 0, 0, 1]);
+  view.setReview('accepted');
+  assertReviewCounts(view, [2, 1, 0, 0, 1], [2, 0, 0, 0, 0]);
+  assertMatching(view, ['Reading circle guide', 'Reading circle guide'], '2 of 4 fictional records displayed.');
+});
+
+test('combined filters retain all-record counts and update visible review counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('record B');
+  view.setAvailability('available');
+  view.setReview('unknown');
+  assertMatching(view, ['Discussion prompts'], oneMatch);
+  assertReviewCounts(view, bundledReviewCounts, [0, 0, 0, 0, 1]);
+});
+
+test('review counts reflect supplied independent copy state and explicit no matches', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setAvailability('unknown');
+  assertMatching(view, ['Room layout note'], oneMatch);
+  assertReviewCounts(view, bundledReviewCounts, [0, 1, 0, 0, 0]);
+  view.setReview('accepted');
+  assertMatching(view, [], noMatch);
+  assertReviewCounts(view, bundledReviewCounts, zeroReviewCounts);
+});
+
+test('sort alone changes row order but not all or visible review counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setSort('title-asc');
+  assertMatching(view, ['Discussion prompts', 'Reading circle guide', 'Room layout note'], fullCount);
+  assertReviewCounts(view, bundledReviewCounts, bundledReviewCounts);
+});
+
+test('restore reconciles visible review counts to all records without rereading', async () => {
+  const view = reader();
+  let reads = 0;
+  const file = asSelectedFile(sampleBytes);
+  await view.select({size: file.size, arrayBuffer: async () => {
+    reads++;
+    return file.arrayBuffer();
+  }});
+  selectAllControls(view);
+  assertReviewCounts(view, bundledReviewCounts, [0, 0, 0, 0, 1]);
+  view.restoreDefaults();
+  assertWorkbenchDefaults(view, false);
+  assertMatching(view, allTitles, fullCount);
+  assertReviewCounts(view, bundledReviewCounts, bundledReviewCounts);
+  assert.equal(reads, 1);
+});
+
+test('valid empty dataset shows explicit zeros rather than unavailable review counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assertReviewCounts(view, zeroReviewCounts, zeroReviewCounts);
+  assertWorkbenchDefaults(view, true);
+  assertMatching(view, [], 'Example has no supplied records.');
+});
+
+test('replacement pending state immediately clears prior review counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  const delayed = pendingSample();
+  const turn = view.select(delayed.file);
+  assertUnavailableReviewCounts(view);
+  assert.equal(view.rows.children.length, 0);
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+  delayed.complete();
+  await turn;
+  assertReviewCounts(view, bundledReviewCounts, bundledReviewCounts);
+  assertMatching(view, allTitles, fullCount);
+});
+
+test('invalid, failed and empty selections clear both review count columns and allow retry', async () => {
+  const view = reader();
+  const actions = [
+    [() => view.select(asSelectedFile('{')), /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select({size: 5, arrayBuffer: async () => { throw Error('fictional read failure'); }}),
+      /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select(), /^No example selected\.$/],
+  ];
+  for (const [select, message] of actions) {
+    await view.select(asSelectedFile(sampleBytes));
+    selectAllControls(view);
+    assertReviewCounts(view, bundledReviewCounts, [0, 0, 0, 0, 1]);
+    await select();
+    assertCleared(view, message);
+    assertUnavailableReviewCounts(view);
+  }
+  await view.select(asSelectedFile(sampleBytes));
+  assertReviewCounts(view, bundledReviewCounts, bundledReviewCounts);
+});
+
+test('late older read cannot replace newer review counts or active filtered rows', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Second fictional selection';
+    data.records[0].review_state = 'pending';
+    data.records[1].review_state = 'rejected';
+    data.records[2].review_state = 'unknown';
+  })));
+  view.setReview('rejected');
+  assertReviewCounts(view, [0, 0, 1, 1, 1], [0, 0, 1, 0, 0]);
+  delayed.complete();
+  await oldTurn;
+  assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.reviewFilter.value, 'rejected');
+  assertMatching(view, ['Discussion prompts'], oneMatch);
+  assertReviewCounts(view, [0, 0, 1, 1, 1], [0, 0, 1, 0, 0]);
 });
