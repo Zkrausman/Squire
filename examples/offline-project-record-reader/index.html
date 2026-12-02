@@ -30,7 +30,10 @@
     input[type=search], select { width: min(100%, 30rem); padding: .5rem; font: inherit;
       color: var(--text); background: var(--bg); border: 1px solid var(--line);
       border-radius: .4rem; }
-    input:focus-visible, select:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
+    .restore-view { margin-top: 1rem; padding: .5rem .75rem; font: inherit;
+      color: var(--text); background: var(--bg); border: 1px solid var(--line);
+      border-radius: .4rem; }
+    input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
       outline-offset: .2rem; }
     code { font-size: .95em; overflow-wrap: anywhere; }
     .help, .status { margin: .4rem 0 0; }
@@ -85,8 +88,33 @@
           <option value="unknown">Unknown</option>
         </select>
         <p id="availability-help" class="help">Matches the supplied copy state, not actual artifact
-          access. Combines with the title or source filter.</p>
+          access. Combines with the title or source and review-state filters.</p>
       </div>
+      <div class="filter-control">
+        <label for="review-filter">Filter by reported review state</label>
+        <select id="review-filter" aria-describedby="review-help" disabled>
+          <option value="all" selected>All review states</option>
+          <option value="accepted">Accepted</option>
+          <option value="revision_requested">Revision requested</option>
+          <option value="rejected">Rejected</option>
+          <option value="pending">Pending</option>
+          <option value="unknown">Unknown</option>
+        </select>
+        <p id="review-help" class="help">Matches the supplied review state, not an independently
+          verified decision. Combines with the other filters.</p>
+      </div>
+      <div class="filter-control">
+        <label for="sort-order">Sort displayed records</label>
+        <select id="sort-order" aria-describedby="sort-help" disabled>
+          <option value="original" selected>Supplied order</option>
+          <option value="title-asc">Title A–Z</option>
+        </select>
+        <p id="sort-help" class="help">Title A–Z ignores case and uses code-unit order, not locale
+          collation. Equal titles retain their supplied order.</p>
+      </div>
+      <button class="restore-view" id="restore-view" type="button" aria-describedby="restore-help" disabled>Restore default view</button>
+      <p id="restore-help" class="help">Clear all filters and restore supplied order without
+        rereading or changing the selected example.</p>
       <p id="status" class="status" role="status" aria-live="polite">No example selected.</p>
     </div>
     <noscript><p>This local reader needs JavaScript to display a selected example.
@@ -217,6 +245,10 @@
       const input = document.getElementById('record-file');
       const filter = document.getElementById('record-filter');
       const availabilityFilter = document.getElementById('availability-filter');
+      const reviewFilter = document.getElementById('review-filter');
+      const sortOrder = document.getElementById('sort-order');
+      const restoreView = document.getElementById('restore-view');
+      const viewControls = [filter, availabilityFilter, reviewFilter, sortOrder, restoreView];
       const status = document.getElementById('status');
       const project = document.getElementById('project-label');
       const rows = document.getElementById('records');
@@ -231,12 +263,19 @@
       function field(list, name, value, className) {
         list.append(element('dt', name), element('dd', value, className));
       }
+      function resetViewControls() {
+        filter.value = '';
+        availabilityFilter.value = 'all';
+        reviewFilter.value = 'all';
+        sortOrder.value = 'original';
+      }
+      function setViewEnabled(enabled) {
+        for (const control of viewControls) control.disabled = !enabled;
+      }
       function clear(message) {
         displayedExample = null;
-        filter.value = '';
-        filter.disabled = true;
-        availabilityFilter.value = 'all';
-        availabilityFilter.disabled = true;
+        resetViewControls();
+        setViewEnabled(false);
         project.textContent = 'No example displayed.';
         rows.replaceChildren();
         status.textContent = message;
@@ -246,12 +285,19 @@
         // field becomes a URL, attribute name, HTML source or executable code.
         const query = filter.value.trim().toLowerCase();
         const wantedAvailability = availabilityFilter.value;
-        const hasFilter = query.length > 0 || wantedAvailability !== 'all';
+        const wantedReview = reviewFilter.value;
+        const hasFilter = query.length > 0 || wantedAvailability !== 'all' || wantedReview !== 'all';
         const visible = hasFilter ? data.records.filter(row =>
           (!query || row.title.toLowerCase().includes(query) || row.source_title.toLowerCase().includes(query)) &&
-          (wantedAvailability === 'all' || row.availability === wantedAvailability)) : data.records;
+          (wantedAvailability === 'all' || row.availability === wantedAvailability) &&
+          (wantedReview === 'all' || row.review_state === wantedReview)) : data.records;
+        const ordered = sortOrder.value === 'title-asc' ? [...visible].sort((a, b) => {
+          const left = a.title.toLowerCase();
+          const right = b.title.toLowerCase();
+          return left < right ? -1 : left > right ? 1 : 0;
+        }) : visible;
         const cards = document.createDocumentFragment();
-        for (const row of visible) {
+        for (const row of ordered) {
           const card = document.createElement('article');
           const title = document.createElement('div');
           title.append(element('h3', row.title), element('p', 'Source: ' + row.source_title, 'source'));
@@ -275,6 +321,13 @@
       }
       filter.addEventListener('input', refreshFilters);
       availabilityFilter.addEventListener('change', refreshFilters);
+      reviewFilter.addEventListener('change', refreshFilters);
+      sortOrder.addEventListener('change', refreshFilters);
+      restoreView.addEventListener('click', () => {
+        if (displayedExample === null || restoreView.disabled) return;
+        resetViewControls();
+        show(displayedExample);
+      });
       input.addEventListener('change', async () => {
         const thisSelection = ++selection;
         clear('No example selected.');
@@ -290,8 +343,7 @@
           if (thisSelection !== selection) return;
           const data = readExample(bytes);
           displayedExample = data;
-          filter.disabled = data.records.length === 0;
-          availabilityFilter.disabled = filter.disabled;
+          setViewEnabled(data.records.length > 0);
           show(data);
         } catch {
           if (thisSelection === selection) clear('Unsupported or malformed example. No records displayed.');

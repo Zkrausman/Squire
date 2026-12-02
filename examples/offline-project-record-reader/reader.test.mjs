@@ -13,7 +13,7 @@ assert.equal(scripts.length, 1);
 const inlineScript = scripts[0][1];
 
 // Minimal inert DOM double for the exact trusted example script. It models
-// selected files, text, child replacement and input/change callbacks, not layout,
+// selected files, text, child replacement and input/change/click callbacks, not layout,
 // browser parsing, event scheduling, accessibility or real file selection.
 class Element {
   constructor(tag) {
@@ -24,8 +24,10 @@ class Element {
     this.files = [];
     this.change = null;
     this.input = null;
-    this.value = tag === 'availability-filter' ? 'all' : '';
-    this.disabled = tag === 'record-filter' || tag === 'availability-filter';
+    this.click = null;
+    this.value = ['availability-filter', 'review-filter'].includes(tag) ? 'all' :
+      tag === 'sort-order' ? 'original' : '';
+    this.disabled = ['record-filter', 'availability-filter', 'review-filter', 'sort-order', 'restore-view'].includes(tag);
   }
   set textContent(value) {
     this.text = String(value);
@@ -45,7 +47,7 @@ class Element {
     this.append(...nodes);
   }
   addEventListener(name, handler) {
-    assert(['change', 'input'].includes(name));
+    assert(['change', 'input', 'click'].includes(name));
     assert.equal(this[name], null);
     this[name] = handler;
   }
@@ -65,7 +67,8 @@ const changedSample = edit => {
 };
 
 function reader() {
-  const refs = new Map(['record-file', 'record-filter', 'availability-filter', 'status', 'project-label', 'records']
+  const refs = new Map(['record-file', 'record-filter', 'availability-filter', 'review-filter', 'sort-order',
+    'restore-view', 'status', 'project-label', 'records']
     .map(id => [id, new Element(id)]));
   const createdTags = [];
   const document = {
@@ -84,7 +87,29 @@ function reader() {
   const input = refs.get('record-file');
   const filter = refs.get('record-filter');
   const availabilityFilter = refs.get('availability-filter');
+  const reviewFilter = refs.get('review-filter');
+  const sortOrder = refs.get('sort-order');
+  const restoreView = refs.get('restore-view');
   return {
+    reviewFilter,
+    sortOrder,
+    restoreView,
+    setReview(choice) {
+      assert.equal(reviewFilter.disabled, false);
+      assert(['all', 'accepted', 'revision_requested', 'rejected', 'pending', 'unknown'].includes(choice));
+      reviewFilter.value = choice;
+      reviewFilter.change();
+    },
+    setSort(choice) {
+      assert.equal(sortOrder.disabled, false);
+      assert(['original', 'title-asc'].includes(choice));
+      sortOrder.value = choice;
+      sortOrder.change();
+    },
+    restoreDefaults() {
+      assert.equal(restoreView.disabled, false);
+      restoreView.click();
+    },
     availabilityFilter,
     setAvailability(choice) {
       assert.equal(availabilityFilter.disabled, false);
@@ -604,4 +629,268 @@ test('late older read preserves newer availability and text restrictions', async
   assert.equal(view.filter.value, 'invitation');
   assert.deepEqual(visibleTitles(view), ['Garden invitation']);
   assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+function assertWorkbenchDefaults(view, disabled) {
+  assertAvailabilityReset(view, disabled);
+  assert.equal(view.reviewFilter.value, 'all');
+  assert.equal(view.sortOrder.value, 'original');
+  assert.equal(view.reviewFilter.disabled, disabled);
+  assert.equal(view.sortOrder.disabled, disabled);
+  assert.equal(view.restoreView.disabled, disabled);
+}
+
+function assertMatching(view, titles, status) {
+  assert.deepEqual(visibleTitles(view), titles);
+  assert.equal(view.status.textContent, status);
+}
+
+const noMatch = 'No matching records. 0 of 3 fictional records displayed.';
+const oneMatch = '1 of 3 fictional records displayed.';
+const twoMatches = '2 of 3 fictional records displayed.';
+const fullCount = '3 fictional records displayed.';
+
+function selectAllControls(view) {
+  view.setFilter('meeting record');
+  view.setAvailability('available');
+  view.setReview('unknown');
+  view.setSort('title-asc');
+}
+
+test('workbench selectors and restore button have native labels, defaults and focus styling', () => {
+  assert.match(html, /<label for="review-filter">Filter by reported review state<\/label>/);
+  assert.match(html, /<select id="review-filter" aria-describedby="review-help" disabled>/);
+  assert.match(html, /<option value="all" selected>All review states<\/option>/);
+  assert.match(html, /<option value="accepted">Accepted<\/option>/);
+  assert.match(html, /<option value="revision_requested">Revision requested<\/option>/);
+  assert.match(html, /<option value="rejected">Rejected<\/option>/);
+  assert.match(html, /<option value="pending">Pending<\/option>/);
+  assert.match(html, /<option value="unknown">Unknown<\/option>/);
+  assert.match(html, /<p id="review-help" class="help">/);
+  assert.match(html, /<label for="sort-order">Sort displayed records<\/label>/);
+  assert.match(html, /<select id="sort-order" aria-describedby="sort-help" disabled>/);
+  assert.match(html, /<option value="original" selected>Supplied order<\/option>/);
+  assert.match(html, /<option value="title-asc">Title A–Z<\/option>/);
+  assert.match(html, /<p id="sort-help" class="help">/);
+  assert.match(html, /<button class="restore-view" id="restore-view" type="button" aria-describedby="restore-help" disabled>Restore default view<\/button>/);
+  assert.match(html, /<p id="restore-help" class="help">/);
+  assert.match(html, /select:focus-visible, button:focus-visible/);
+  const view = reader();
+  assertWorkbenchDefaults(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+});
+
+test('accepted, revision requested and unknown review states preserve full row values', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  assertWorkbenchDefaults(view, false);
+  const original = view.rows.children.map(rowFields);
+  for (const [choice, index] of [['accepted', 0], ['revision_requested', 2], ['unknown', 1]]) {
+    view.setReview(choice);
+    assert.deepEqual(view.rows.children.map(rowFields), [original[index]]);
+    assert.equal(view.status.textContent, oneMatch);
+  }
+  view.setReview('all');
+  assert.deepEqual(view.rows.children.map(rowFields), original);
+  assertMatching(view, allTitles, fullCount);
+});
+
+test('explicit pending and rejected reviews remain distinct from unknown and copy state', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].review_state = 'pending';
+    data.records[1].review_state = 'rejected';
+  })));
+  view.setReview('pending');
+  assertMatching(view, ['Reading circle guide'], oneMatch);
+  assert.deepEqual(rowFields(view.rows.children[0]).slice(2, 6),
+    ['Saved copy (reported)', 'Available', 'Review (reported)', 'Pending']);
+  view.setReview('rejected');
+  assertMatching(view, ['Discussion prompts'], oneMatch);
+  assert.deepEqual(rowFields(view.rows.children[0]).slice(2, 6),
+    ['Saved copy (reported)', 'Available', 'Review (reported)', 'Rejected']);
+  view.setReview('unknown');
+  assertMatching(view, [], noMatch);
+});
+
+test('review no-match is explicit and changing review recovers rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setReview('rejected');
+  assertMatching(view, [], noMatch);
+  assert.equal(view.project.textContent, sample.project_title);
+  view.setReview('revision_requested');
+  assertMatching(view, ['Room layout note'], oneMatch);
+});
+
+test('text, availability and review restrictions combine using AND', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  assertMatching(view, ['Discussion prompts'], oneMatch);
+  view.setAvailability('unknown');
+  assertMatching(view, [], noMatch);
+  view.setReview('revision_requested');
+  assertMatching(view, ['Room layout note'], oneMatch);
+  view.setFilter('guide');
+  assertMatching(view, [], noMatch);
+});
+
+test('clearing review All retains text and availability restrictions', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('meeting record');
+  view.setAvailability('available');
+  view.setReview('accepted');
+  assertMatching(view, ['Reading circle guide'], oneMatch);
+  view.setReview('all');
+  assert.equal(view.filter.value, 'meeting record');
+  assert.equal(view.availabilityFilter.value, 'available');
+  assertMatching(view, allTitles.slice(0, 2), twoMatches);
+});
+
+test('title sort and original order preserve full records and unfiltered count', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  const original = view.rows.children.map(rowFields);
+  assertMatching(view, allTitles, fullCount);
+  view.setSort('title-asc');
+  assert.deepEqual(view.rows.children.map(rowFields), [original[1], original[0], original[2]]);
+  assertMatching(view, ['Discussion prompts', 'Reading circle guide', 'Room layout note'], fullCount);
+  view.setSort('original');
+  assert.deepEqual(view.rows.children.map(rowFields), original);
+  assertMatching(view, allTitles, fullCount);
+});
+
+test('case-insensitive title ties keep distinct sources in supplied order', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].title = 'Same title';
+    data.records[1].title = 'same TITLE';
+    data.records[2].title = 'Alpha';
+  })));
+  const original = view.rows.children.map(rowFields);
+  view.setSort('title-asc');
+  assert.deepEqual(view.rows.children.map(rowFields), [original[2], original[0], original[1]]);
+  assertMatching(view, ['Alpha', 'Same title', 'same TITLE'], fullCount);
+  assert.equal(rowFields(view.rows.children[1])[1], 'Source: Fictional meeting record A');
+  assert.equal(rowFields(view.rows.children[2])[1], 'Source: Fictional meeting record B');
+  view.setSort('original');
+  assert.deepEqual(view.rows.children.map(rowFields), original);
+});
+
+test('title sorting uses deterministic lowercase code-unit order for Unicode', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].title = 'Élan';
+    data.records[1].title = 'zebra';
+    data.records[2].title = 'Amber';
+  })));
+  view.setSort('title-asc');
+  assertMatching(view, ['Amber', 'zebra', 'Élan'], fullCount);
+});
+
+test('sort operates on the filtered subset without changing active restrictions', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('meeting record');
+  view.setAvailability('available');
+  assertMatching(view, allTitles.slice(0, 2), twoMatches);
+  view.setSort('title-asc');
+  assertMatching(view, ['Discussion prompts', 'Reading circle guide'], twoMatches);
+  view.setReview('accepted');
+  assertMatching(view, ['Reading circle guide'], oneMatch);
+  view.setReview('all');
+  assertMatching(view, ['Discussion prompts', 'Reading circle guide'], twoMatches);
+  view.setSort('original');
+  assertMatching(view, allTitles.slice(0, 2), twoMatches);
+  assert.equal(view.filter.value, 'meeting record');
+  assert.equal(view.availabilityFilter.value, 'available');
+});
+
+test('restore default view clears all restrictions without rereading and is idempotent', async () => {
+  const view = reader();
+  let reads = 0;
+  const selected = asSelectedFile(sampleBytes);
+  await view.select({size: selected.size, arrayBuffer: async () => {
+    reads++;
+    return selected.arrayBuffer();
+  }});
+  const original = view.rows.children.map(rowFields);
+  selectAllControls(view);
+  view.setFilter('not present');
+  assertMatching(view, [], noMatch);
+  for (let i = 0; i < 2; i++) {
+    view.restoreDefaults();
+    assertWorkbenchDefaults(view, false);
+    assert.deepEqual(view.rows.children.map(rowFields), original);
+    assertMatching(view, allTitles, fullCount);
+    assert.equal(view.project.textContent, sample.project_title);
+    assert.equal(reads, 1);
+  }
+});
+
+test('new delayed selection resets all workbench controls until successful load', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  const delayed = pendingSample();
+  const turn = view.select(delayed.file);
+  assertWorkbenchDefaults(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+  delayed.complete();
+  await turn;
+  assertWorkbenchDefaults(view, false);
+  assertMatching(view, allTitles, fullCount);
+});
+
+test('invalid, failed and empty selections reset every workbench control and allow retry', async () => {
+  const view = reader();
+  const actions = [
+    [() => view.select(asSelectedFile('{')), /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select({size: 5, arrayBuffer: async () => { throw Error('fictional read failure'); }}),
+      /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select(), /^No example selected\.$/],
+  ];
+  for (const [select, message] of actions) {
+    await view.select(asSelectedFile(sampleBytes));
+    assertWorkbenchDefaults(view, false);
+    selectAllControls(view);
+    await select();
+    assertCleared(view, message);
+    assertWorkbenchDefaults(view, true);
+  }
+  await view.select(asSelectedFile(sampleBytes));
+  assertWorkbenchDefaults(view, false);
+  assertMatching(view, allTitles, fullCount);
+});
+
+test('valid empty dataset restores disabled defaults, not the filtered no-match state', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assertWorkbenchDefaults(view, true);
+  assertMatching(view, [], 'Example has no supplied records.');
+});
+
+test('late older selection cannot change the current sorted and filtered view', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Second fictional selection';
+    data.records[1].title = 'Garden invitation';
+  })));
+  selectAllControls(view);
+  assertMatching(view, ['Garden invitation'], oneMatch);
+  delayed.complete();
+  await oldTurn;
+  assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.filter.value, 'meeting record');
+  assert.equal(view.availabilityFilter.value, 'available');
+  assert.equal(view.reviewFilter.value, 'unknown');
+  assert.equal(view.sortOrder.value, 'title-asc');
+  assertMatching(view, ['Garden invitation'], oneMatch);
 });
