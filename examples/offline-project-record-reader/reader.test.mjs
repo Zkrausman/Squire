@@ -1090,3 +1090,97 @@ test('late older read cannot replace newer review counts or active filtered rows
   assertMatching(view, ['Discussion prompts'], oneMatch);
   assertReviewCounts(view, [0, 0, 1, 1, 1], [0, 0, 1, 0, 0]);
 });
+
+test('multiple matches reorder under every active filter while both review counts reconcile through reset', async () => {
+  const view = reader();
+  const file = asSelectedFile(changedSample(data => {
+    data.records[0].title = 'Zulu guide';
+    data.records[1].title = 'Amber prompts';
+    data.records[1].review_state = 'accepted';
+    data.records.push(
+      {...data.records[0], title: 'Beta note', source_title: 'Fictional archive D'},
+      {...data.records[1], title: 'Cedar note', source_title: 'Fictional meeting record E', review_state: 'unknown'},
+      {...data.records[0], title: 'Delta note', source_title: 'Fictional meeting record F',
+        availability: 'unknown', artifact_ref: null},
+    );
+  }));
+  let reads = 0;
+  await view.select({size: file.size, arrayBuffer: async () => {
+    reads++;
+    return file.arrayBuffer();
+  }});
+  const titles = ['Zulu guide', 'Amber prompts', 'Room layout note', 'Beta note', 'Cedar note', 'Delta note'];
+  const all = [4, 1, 0, 0, 1];
+  const matched = [2, 0, 0, 0, 0];
+  const original = view.rows.children.map(rowFields);
+  assertMatching(view, titles, '6 fictional records displayed.');
+  assertReviewCounts(view, all, all);
+
+  view.setFilter('  MEETING RECORD  ');
+  view.setAvailability('available');
+  view.setReview('accepted');
+  assertMatching(view, ['Zulu guide', 'Amber prompts'], '2 of 6 fictional records displayed.');
+  assert.deepEqual(view.rows.children.map(rowFields), [original[0], original[1]]);
+  assertReviewCounts(view, all, matched);
+
+  view.setSort('title-asc');
+  assertMatching(view, ['Amber prompts', 'Zulu guide'], '2 of 6 fictional records displayed.');
+  assert.deepEqual(view.rows.children.map(rowFields), [original[1], original[0]]);
+  assertReviewCounts(view, all, matched);
+  assert.equal(view.filter.value, '  MEETING RECORD  ');
+  assert.equal(view.availabilityFilter.value, 'available');
+  assert.equal(view.reviewFilter.value, 'accepted');
+  assert.equal(view.sortOrder.value, 'title-asc');
+
+  view.restoreDefaults();
+  assertWorkbenchDefaults(view, false);
+  assertMatching(view, titles, '6 fictional records displayed.');
+  assert.deepEqual(view.rows.children.map(rowFields), original);
+  assertReviewCounts(view, all, all);
+  assert.equal(reads, 1);
+});
+
+test('distinct delayed replacement discards all prior view restrictions and review counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  selectAllControls(view);
+  assertMatching(view, ['Discussion prompts'], oneMatch);
+  assertReviewCounts(view, bundledReviewCounts, [0, 0, 0, 0, 1]);
+
+  const replacement = asSelectedFile(changedSample(data => {
+    data.project_title = 'Replacement fictional reading cards';
+    data.records = data.records.slice(0, 2);
+    data.records[0].title = 'Zebra note';
+    data.records[0].source_title = 'Fictional new source A';
+    data.records[0].review_state = 'pending';
+    data.records[1].title = 'Amber note';
+    data.records[1].source_title = 'Fictional new source B';
+    data.records[1].review_state = 'rejected';
+  }));
+  let complete;
+  const waiting = new Promise(resolve => { complete = resolve; });
+  let reads = 0;
+  const turn = view.select({size: replacement.size, arrayBuffer: () => {
+    reads++;
+    return waiting;
+  }});
+  assertWorkbenchDefaults(view, true);
+  assertUnavailableReviewCounts(view);
+  assert.equal(view.rows.children.length, 0);
+  assert.equal(view.project.textContent, 'No example displayed.');
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+
+  complete(await replacement.arrayBuffer());
+  await turn;
+  assertWorkbenchDefaults(view, false);
+  assert.equal(view.project.textContent, 'Replacement fictional reading cards');
+  assertMatching(view, ['Zebra note', 'Amber note'], '2 fictional records displayed.');
+  assert.deepEqual(view.rows.children.map(rowFields), [
+    ['Zebra note', 'Source: Fictional new source A', 'Saved copy (reported)', 'Available',
+      'Review (reported)', 'Pending', 'Reference label', 'samples/reading-circle-guide.txt'],
+    ['Amber note', 'Source: Fictional new source B', 'Saved copy (reported)', 'Available',
+      'Review (reported)', 'Rejected', 'Reference label', 'samples/discussion-prompts.txt'],
+  ]);
+  assertReviewCounts(view, [0, 0, 1, 1, 0], [0, 0, 1, 1, 0]);
+  assert.equal(reads, 1);
+});
