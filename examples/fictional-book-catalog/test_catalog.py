@@ -37,3 +37,24 @@ for name, data, code, output, error in ADDITIONAL_CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), str(path)], capture_output=True)
     assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
     print(name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
+
+# Fixed author-summary cases, including exact default-mode compatibility.
+AUTHOR_CASES = [
+    ('single author', 'title,author\nMoon Garden,Ada Reed\n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}], "count": 1}\n', ''),
+    ('distinct author order and repeat count', 'title,author\nStars,Mira Vale\nMoon,Ada Reed\nSky,Mira Vale\n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}, {"author": "Mira Vale", "count": 2}], "count": 3}\n', ''),
+    ('trimmed authors coalesce and duplicate rows count', 'title,author\nMoon,Ada Reed\nMoon, Ada Reed \n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 2}], "count": 2}\n', ''),
+    ('case remains distinct', 'title,author\nStars,ada reed\nMoon,Ada Reed\n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}, {"author": "ada reed", "count": 1}], "count": 2}\n', ''),
+    ('Unicode author order and ASCII escaping', 'title,author\nNotes,Élaine Vale\nAtlas,Zed Reed\n', ['--by-author'], 0, '{"authors": [{"author": "Zed Reed", "count": 1}, {"author": "\\u00c9laine Vale", "count": 1}], "count": 2}\n', ''),
+    ('quoted comma in author', 'title,author\nMoon,"Reed, Ada"\n', ['--by-author'], 0, '{"authors": [{"author": "Reed, Ada", "count": 1}], "count": 1}\n', ''),
+    ('valid row then invalid means no partial summary', 'title,author\nMoon,Ada Reed\nStars,\n', ['--by-author'], 1, '', 'Error: line 3: expected two nonempty fields\n'),
+    ('header only remains invalid', 'title,author\n', ['--by-author'], 1, '', 'Error: no book rows\n'),
+    ('empty input remains invalid', '', ['--by-author'], 1, '', 'Error: empty input\n'),
+    ('default invocation exact backward compatibility', 'title,author\nStars,Mira Vale\nMoon,Ada Reed\n', [], 0, '{"books": [{"author": "Mira Vale", "title": "Stars"}, {"author": "Ada Reed", "title": "Moon"}], "count": 2}\n', ''),
+]
+for name, data, options, code, output, error in AUTHOR_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
+    print("author summary:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
