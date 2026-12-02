@@ -38,6 +38,13 @@
     code { font-size: .95em; overflow-wrap: anywhere; }
     .help, .status { margin: .4rem 0 0; }
     .status { font-weight: 650; }
+    .review-summary { margin-top: 1rem; padding: .9rem; border: 1px solid var(--line);
+      border-radius: .75rem; background: var(--panel); }
+    .review-summary table { width: 100%; border-collapse: collapse; }
+    .review-summary caption { text-align: left; color: var(--muted); padding-block: .5rem; }
+    .review-summary th, .review-summary td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+    .review-summary th { text-align: left; }
+    .review-summary th:nth-child(n+2), .review-summary td { text-align: right; }
     .ledger { display: grid; gap: .8rem; margin-top: 1rem; }
     article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
       gap: 1rem; background: var(--panel); border: 1px solid var(--line);
@@ -122,6 +129,23 @@
     <section aria-labelledby="project-heading">
       <h2 id="project-heading">Supplied record</h2>
       <p id="project-label" class="intro">No example selected.</p>
+      <section class="review-summary" aria-labelledby="review-counts-heading">
+        <h3 id="review-counts-heading">Reported review-state summary</h3>
+        <p id="review-counts-note" class="help">No fictional example displayed. Review counts are unavailable.</p>
+        <table id="review-counts" aria-describedby="review-counts-note" hidden>
+          <caption>Counts of supplied review labels</caption>
+          <thead>
+            <tr><th scope="col">Reported review state</th><th scope="col">All records</th><th scope="col">Currently visible</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Accepted</th><td id="review-all-accepted"></td><td id="review-visible-accepted"></td></tr>
+            <tr><th scope="row">Revision requested</th><td id="review-all-revision_requested"></td><td id="review-visible-revision_requested"></td></tr>
+            <tr><th scope="row">Rejected</th><td id="review-all-rejected"></td><td id="review-visible-rejected"></td></tr>
+            <tr><th scope="row">Pending</th><td id="review-all-pending"></td><td id="review-visible-pending"></td></tr>
+            <tr><th scope="row">Unknown</th><td id="review-all-unknown"></td><td id="review-visible-unknown"></td></tr>
+          </tbody>
+        </table>
+      </section>
       <div id="records" class="ledger"></div>
     </section>
     <section aria-labelledby="meaning-heading">
@@ -252,6 +276,13 @@
       const status = document.getElementById('status');
       const project = document.getElementById('project-label');
       const rows = document.getElementById('records');
+      const reviewCounts = document.getElementById('review-counts');
+      const reviewCountsNote = document.getElementById('review-counts-note');
+      const reviewCountCells = [...REVIEW.keys()].map(state => ({
+        state,
+        all: document.getElementById('review-all-' + state),
+        visible: document.getElementById('review-visible-' + state),
+      }));
       let selection = 0;
       let displayedExample = null;
       const element = (tag, value, className) => {
@@ -262,6 +293,30 @@
       };
       function field(list, name, value, className) {
         list.append(element('dt', name), element('dd', value, className));
+      }
+      function countReviews(records) {
+        const counts = new Map([...REVIEW.keys()].map(state => [state, 0]));
+        for (const row of records) counts.set(row.review_state, counts.get(row.review_state) + 1);
+        return counts;
+      }
+      function showReviewCounts(allRecords, visibleRecords) {
+        const all = countReviews(allRecords);
+        const visible = countReviews(visibleRecords);
+        for (const cell of reviewCountCells) {
+          cell.all.textContent = String(all.get(cell.state));
+          cell.visible.textContent = String(visible.get(cell.state));
+        }
+        reviewCountsNote.textContent = 'All records: ' + allRecords.length + '. Currently visible: ' +
+          visibleRecords.length + '. Counts reflect supplied review states only.';
+        reviewCounts.hidden = false;
+      }
+      function clearReviewCounts() {
+        reviewCounts.hidden = true;
+        for (const cell of reviewCountCells) {
+          cell.all.textContent = '';
+          cell.visible.textContent = '';
+        }
+        reviewCountsNote.textContent = 'No fictional example displayed. Review counts are unavailable.';
       }
       function resetViewControls() {
         filter.value = '';
@@ -278,6 +333,7 @@
         setViewEnabled(false);
         project.textContent = 'No example displayed.';
         rows.replaceChildren();
+        clearReviewCounts();
         status.textContent = message;
       }
       function show(data) {
@@ -310,6 +366,7 @@
         }
         project.textContent = data.project_title;
         rows.replaceChildren(cards);
+        showReviewCounts(data.records, visible);
         if (data.records.length === 0) status.textContent = 'Example has no supplied records.';
         else if (hasFilter) status.textContent = (visible.length === 0 ? 'No matching records. ' : '') +
           visible.length + ' of ' + data.records.length + ' fictional records displayed.';
