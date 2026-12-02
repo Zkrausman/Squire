@@ -2,7 +2,9 @@
 
 Open [index.html](index.html) locally in a browser and use its native file
 chooser to select the adjacent [sample-records.json](sample-records.json).
-No setup, server, account or network is needed. Keep these files together.
+Use a local browser with JavaScript enabled to display the selected example.
+No records are displayed while JavaScript is disabled. No server, account or
+network is needed. Keep these files together.
 Use only the bundled fictional example or deliberately fictional copies of
 the same format. Do not select real project records.
 
