@@ -2,7 +2,10 @@
 
 A standalone, human-invoked Python 3 example. It reads a supplied local UTF-8 CSV, trims surrounding whitespace from header and data fields, and requires `title,author` headers in that order. At least one book record is required, and each record must contain two nonempty fields after trimming. The command prints deterministic JSON with books in input order. File-reading or CSV-content errors produce exit status 1 and no partial summary.
 
+From the repository root, change to the example directory before running the commands:
+
 ```sh
+cd examples/fictional-book-catalog
 python3 catalog.py fictional.csv
 python3 test_catalog.py
 ```
