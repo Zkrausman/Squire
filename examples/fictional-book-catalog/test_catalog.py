@@ -58,3 +58,33 @@ for name, data, options, code, output, error in AUTHOR_CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
     assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
     print("author summary:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
+
+# Fixed normalized-CSV and existing-mode compatibility cases.
+NORMALIZED_CASES = [
+    ('basic rows', 'title,author\nMoon Garden,Ada Reed\nStars Again,Mira Vale\n', ['--normalized-csv'], 0, 'title,author\r\nMoon Garden,Ada Reed\r\nStars Again,Mira Vale\r\n', '', None),
+    ('trim header and data fields', ' title , author \n Moon Garden , Ada Reed \n', ['--normalized-csv'], 0, 'title,author\r\nMoon Garden,Ada Reed\r\n', '', None),
+    ('quoted comma', 'title,author\n"Stars, Again",Mira Vale\n', ['--normalized-csv'], 0, 'title,author\r\n"Stars, Again",Mira Vale\r\n', '', None),
+    ('escaped quotation marks', 'title,author\n"The ""Blue"" Book",Jane Doe\n', ['--normalized-csv'], 0, 'title,author\r\n"The ""Blue"" Book",Jane Doe\r\n', '', None),
+    ('embedded LF in quoted title', 'title,author\n"The Long\nJourney",Alex Reed\n', ['--normalized-csv'], 0, 'title,author\r\n"The Long\nJourney",Alex Reed\r\n', '', None),
+    ('embedded CR in quoted title', 'title,author\r\n"The Long\rJourney",Alex Reed\r\n', ['--normalized-csv'], 0, 'title,author\r\n"The Long\rJourney",Alex Reed\r\n', '', None),
+    ('UTF-8 Unicode retained', 'title,author\nCafé Notes,René Vale\n', ['--normalized-csv'], 0, 'title,author\r\nCafé Notes,René Vale\r\n', '', None),
+    ('CRLF and missing final newline', 'title,author\r\nMoon Garden,Ada Reed', ['--normalized-csv'], 0, 'title,author\r\nMoon Garden,Ada Reed\r\n', '', None),
+    ('preserve duplicate rows and order', 'title,author\nZebra Atlas,Zoe Reed\nAmber Road,Ada Vale\nZebra Atlas,Zoe Reed\n', ['--normalized-csv'], 0, 'title,author\r\nZebra Atlas,Zoe Reed\r\nAmber Road,Ada Vale\r\nZebra Atlas,Zoe Reed\r\n', '', None),
+    ('invalid later row no output', 'title,author\nMoon Garden,Ada Reed\nStars Again,\n', ['--normalized-csv'], 1, '', 'Error: line 3: expected two nonempty fields\n', None),
+    ('header only remains invalid', 'title,author\n', ['--normalized-csv'], 1, '', 'Error: no book rows\n', None),
+    ('empty input remains invalid', '', ['--normalized-csv'], 1, '', 'Error: empty input\n', None),
+    ('default JSON unaffected', 'title,author\nMoon Garden,Ada Reed\n', [], 0, '{"books": [{"author": "Ada Reed", "title": "Moon Garden"}], "count": 1}\n', '', None),
+    ('author summary unaffected', 'title,author\nMoon Garden,Ada Reed\n', ['--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}], "count": 1}\n', '', None),
+    ('mutually exclusive modes', 'title,author\nMoon Garden,Ada Reed\n', ['--by-author', '--normalized-csv'], 2, '', None, 'argument --normalized-csv: not allowed with argument --by-author'),
+]
+for name, data, options, code, output, error, error_contains in NORMALIZED_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout) == (code, output.encode("utf-8")), (name, run)
+    if error_contains is not None:
+        assert error_contains.encode("utf-8") in run.stderr, (name, run)
+    else:
+        assert run.stderr == error.encode("utf-8"), (name, run)
+    print("normalized CSV:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
