@@ -21,3 +21,19 @@ for name, data, code, output, error in CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), str(path)], text=True, capture_output=True)
     assert (run.returncode, run.stdout.rstrip("\n"), run.stderr.rstrip("\n")) == (code, output, error), (name, run)
     print(name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Additional fixed cases: compare exact stdout/stderr bytes, including newlines.
+ADDITIONAL_CASES = [
+    ('trim header fields', '  title \t, author  \nMoon Garden,Ada Reed\n', 0, '{"books": [{"author": "Ada Reed", "title": "Moon Garden"}], "count": 1}\n', ''),
+    ('reversed headers', 'author,title\nAda Reed,Moon Garden\n', 1, '', 'Error: expected title,author headers\n'),
+    ('multiple records preserve input order', 'title,author\nZebra Atlas,Zoe Reed\nAmber Road,Ada Vale\n', 0, '{"books": [{"author": "Zoe Reed", "title": "Zebra Atlas"}, {"author": "Ada Vale", "title": "Amber Road"}], "count": 2}\n', ''),
+    ('invalid later record produces no partial output', 'title,author\nMoon Garden,Ada Reed\nStars Again,\n', 1, '', 'Error: line 3: expected two nonempty fields\n'),
+    ('UTF-8 non-ASCII fields', 'title,author\nCafé Notes,René Vale\n', 0, '{"books": [{"author": "Ren\\u00e9 Vale", "title": "Caf\\u00e9 Notes"}], "count": 1}\n', ''),
+]
+for name, data, code, output, error in ADDITIONAL_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
+    print(name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
