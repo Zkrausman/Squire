@@ -13,7 +13,7 @@ assert.equal(scripts.length, 1);
 const inlineScript = scripts[0][1];
 
 // Minimal inert DOM double for the exact trusted example script. It models
-// selected files, text, child replacement and the change callback, not layout,
+// selected files, text, child replacement and input/change callbacks, not layout,
 // browser parsing, event scheduling, accessibility or real file selection.
 class Element {
   constructor(tag) {
@@ -23,6 +23,9 @@ class Element {
     this.className = '';
     this.files = [];
     this.change = null;
+    this.input = null;
+    this.value = '';
+    this.disabled = tag === 'record-filter';
   }
   set textContent(value) {
     this.text = String(value);
@@ -42,9 +45,9 @@ class Element {
     this.append(...nodes);
   }
   addEventListener(name, handler) {
-    assert.equal(name, 'change');
-    assert.equal(this.change, null);
-    this.change = handler;
+    assert(['change', 'input'].includes(name));
+    assert.equal(this[name], null);
+    this[name] = handler;
   }
 }
 
@@ -62,7 +65,7 @@ const changedSample = edit => {
 };
 
 function reader() {
-  const refs = new Map(['record-file', 'status', 'project-label', 'records']
+  const refs = new Map(['record-file', 'record-filter', 'status', 'project-label', 'records']
     .map(id => [id, new Element(id)]));
   const createdTags = [];
   const document = {
@@ -79,7 +82,14 @@ function reader() {
   };
   runInNewContext(inlineScript, {document, TextDecoder}, {timeout: 1000});
   const input = refs.get('record-file');
+  const filter = refs.get('record-filter');
   return {
+    filter,
+    setFilter(query) {
+      assert.equal(filter.disabled, false);
+      filter.value = query;
+      filter.input();
+    },
     status: refs.get('status'),
     project: refs.get('project-label'),
     rows: refs.get('records'),
@@ -260,4 +270,155 @@ test('a late read cannot restore an older selection after a rejected replacement
   delayed.complete();
   await oldTurn;
   assertCleared(view);
+});
+
+const allTitles = ['Reading circle guide', 'Discussion prompts', 'Room layout note'];
+const visibleTitles = view => view.rows.children.map(card => rowFields(card)[0]);
+function assertFilterReset(view, disabled) {
+  assert.equal(view.filter.value, '');
+  assert.equal(view.filter.disabled, disabled);
+}
+
+test('filter has a native label, help, and initial disabled state', () => {
+  assert.match(html, /<label for="record-filter">Filter by title or source<\/label>/);
+  assert.match(html, /<input id="record-filter" type="search" aria-describedby="filter-help" disabled>/);
+  assert.match(html, /<p id="filter-help" class="help">Match any part of an artifact title or source label,/);
+  const view = reader();
+  assertFilterReset(view, true);
+  assert.equal(view.rows.children.length, 0);
+});
+
+test('full title match preserves every rendered field', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  assertFilterReset(view, false);
+  const first = rowFields(view.rows.children[0]);
+  view.setFilter('Reading circle guide');
+  assert.deepEqual(visibleTitles(view), ['Reading circle guide']);
+  assert.deepEqual(rowFields(view.rows.children[0]), first);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('partial title and source matches retain supplied order', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('cussion');
+  assert.deepEqual(visibleTitles(view), ['Discussion prompts']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+  view.setFilter('meeting record');
+  assert.deepEqual(visibleTitles(view), allTitles);
+  assert.equal(view.status.textContent, '3 of 3 fictional records displayed.');
+  view.setFilter('record B');
+  assert.deepEqual(visibleTitles(view), ['Discussion prompts']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('case-insensitive title and source matching', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('rOoM');
+  assert.deepEqual(visibleTitles(view), ['Room layout note']);
+  view.setFilter('FICtional MEETING RECORD B');
+  assert.deepEqual(visibleTitles(view), ['Discussion prompts']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('empty and whitespace-only filters restore all original rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  const full = view.rows.children.map(rowFields);
+  for (const query of ['', ' \t ']) {
+    view.setFilter('discussion');
+    assert.equal(view.rows.children.length, 1);
+    view.setFilter(query);
+    assert.deepEqual(view.rows.children.map(rowFields), full);
+    assert.equal(view.status.textContent, '3 fictional records displayed.');
+  }
+});
+
+test('no matches are explicit and another query restores matching rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('not present');
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.project.textContent, sample.project_title);
+  assert.equal(view.status.textContent, 'No matching records. 0 of 3 fictional records displayed.');
+  view.setFilter('guide');
+  assert.deepEqual(visibleTitles(view), ['Reading circle guide']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('filter searches title and source only, not status or reference', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  for (const query of ['accepted', 'samples/']) {
+    view.setFilter(query);
+    assert.deepEqual(visibleTitles(view), []);
+    assert.equal(view.status.textContent, 'No matching records. 0 of 3 fictional records displayed.');
+  }
+});
+
+test('new selection clears query immediately and displays all replacement rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('discussion');
+  const delayed = pendingSample();
+  const turn = view.select(delayed.file);
+  assertFilterReset(view, true);
+  assert.equal(view.rows.children.length, 0);
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+  delayed.complete();
+  await turn;
+  assertFilterReset(view, false);
+  assert.deepEqual(visibleTitles(view), allTitles);
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+});
+
+test('invalid selection, read failure, and empty selection clear filter and rows', async () => {
+  const view = reader();
+  const actions = [
+    [() => view.select(asSelectedFile('{')), /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select({size: 5, arrayBuffer: async () => { throw Error('fictional read failure'); }}),
+      /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select(), /^No example selected\.$/],
+  ];
+  for (const [select, message] of actions) {
+    await view.select(asSelectedFile(sampleBytes));
+    assertFilterReset(view, false);
+    assert.deepEqual(visibleTitles(view), allTitles);
+    view.setFilter('room');
+    await select();
+    assertCleared(view, message);
+    assertFilterReset(view, true);
+  }
+  await view.select(asSelectedFile(sampleBytes));
+  assertFilterReset(view, false);
+  assert.deepEqual(visibleTitles(view), allTitles);
+});
+
+test('valid empty dataset remains distinct from no matching rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('guide');
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assertFilterReset(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'Example has no supplied records.');
+});
+
+test('late older read cannot restore a previous filter or dataset', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Second fictional selection';
+    data.records[0].title = 'Garden invitation';
+  })));
+  view.setFilter('invitation');
+  delayed.complete();
+  await oldTurn;
+  assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.filter.value, 'invitation');
+  assert.deepEqual(visibleTitles(view), ['Garden invitation']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
 });

@@ -26,6 +26,10 @@
       border-radius: .75rem; background: var(--panel); }
     label { display: block; font-weight: 700; margin-bottom: .4rem; }
     input[type=file] { max-width: 100%; font: inherit; padding: .45rem 0; }
+    .filter-control { margin-top: 1rem; }
+    input[type=search] { width: min(100%, 30rem); padding: .5rem; font: inherit;
+      color: var(--text); background: var(--bg); border: 1px solid var(--line);
+      border-radius: .4rem; }
     input:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
       outline-offset: .2rem; }
     code { font-size: .95em; overflow-wrap: anywhere; }
@@ -66,6 +70,12 @@
       <p id="file-help" class="help">Select <code>sample-records.json</code> beside this
         page (up to 16 KiB). Unsupported input clears the previous display.
         Artifact reference labels are not links.</p>
+      <div class="filter-control">
+        <label for="record-filter">Filter by title or source</label>
+        <input id="record-filter" type="search" aria-describedby="filter-help" disabled>
+        <p id="filter-help" class="help">Match any part of an artifact title or source label,
+          ignoring case. Clear the text to show all supplied records.</p>
+      </div>
       <p id="status" class="status" role="status" aria-live="polite">No example selected.</p>
     </div>
     <noscript><p>This local reader needs JavaScript to display a selected example.
@@ -194,10 +204,12 @@
       }
 
       const input = document.getElementById('record-file');
+      const filter = document.getElementById('record-filter');
       const status = document.getElementById('status');
       const project = document.getElementById('project-label');
       const rows = document.getElementById('records');
       let selection = 0;
+      let displayedExample = null;
       const element = (tag, value, className) => {
         const el = document.createElement(tag);
         if (className) el.className = className;
@@ -208,6 +220,9 @@
         list.append(element('dt', name), element('dd', value, className));
       }
       function clear(message) {
+        displayedExample = null;
+        filter.value = '';
+        filter.disabled = true;
         project.textContent = 'No example displayed.';
         rows.replaceChildren();
         status.textContent = message;
@@ -215,8 +230,12 @@
       function show(data) {
         // Only fixed element names/classes and textContent are used. No input
         // field becomes a URL, attribute name, HTML source or executable code.
+        const query = filter.value.trim().toLowerCase();
+        const visible = query ? data.records.filter(row =>
+          row.title.toLowerCase().includes(query) || row.source_title.toLowerCase().includes(query)) :
+          data.records;
         const cards = document.createDocumentFragment();
-        for (const row of data.records) {
+        for (const row of visible) {
           const card = document.createElement('article');
           const title = document.createElement('div');
           title.append(element('h3', row.title), element('p', 'Source: ' + row.source_title, 'source'));
@@ -229,9 +248,15 @@
         }
         project.textContent = data.project_title;
         rows.replaceChildren(cards);
-        status.textContent = data.records.length === 0 ? 'Example has no supplied records.' :
-          data.records.length + (data.records.length === 1 ? ' fictional record displayed.' : ' fictional records displayed.');
+        if (data.records.length === 0) status.textContent = 'Example has no supplied records.';
+        else if (query) status.textContent = (visible.length === 0 ? 'No matching records. ' : '') +
+          visible.length + ' of ' + data.records.length + ' fictional records displayed.';
+        else status.textContent = data.records.length +
+          (data.records.length === 1 ? ' fictional record displayed.' : ' fictional records displayed.');
       }
+      filter.addEventListener('input', () => {
+        if (displayedExample !== null && !filter.disabled) show(displayedExample);
+      });
       input.addEventListener('change', async () => {
         const thisSelection = ++selection;
         clear('No example selected.');
@@ -246,6 +271,8 @@
           const bytes = new Uint8Array(await file.arrayBuffer());
           if (thisSelection !== selection) return;
           const data = readExample(bytes);
+          displayedExample = data;
+          filter.disabled = data.records.length === 0;
           show(data);
         } catch {
           if (thisSelection === selection) clear('Unsupported or malformed example. No records displayed.');
