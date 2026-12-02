@@ -1,6 +1,7 @@
 """Read and summarize a fictional book catalog CSV."""
 import argparse
 import csv
+import io
 import json
 import sys
 from collections import Counter
@@ -32,9 +33,19 @@ def summarize_authors(catalog):
     ]}
 
 
+def normalized_csv(catalog):
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\r\n")
+    writer.writerow(["title", "author"])
+    writer.writerows((book["title"], book["author"]) for book in catalog["books"])
+    return output.getvalue().encode("utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--by-author", action="store_true", help="Summarize book-entry counts by author")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--by-author", action="store_true", help="Summarize book-entry counts by author")
+    modes.add_argument("--normalized-csv", action="store_true", help="Print the validated catalog as normalized CSV")
     parser.add_argument("path", help="Local UTF-8 CSV file")
     args = parser.parse_args()
     try:
@@ -42,6 +53,9 @@ def main():
     except (OSError, UnicodeError, csv.Error, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+    if args.normalized_csv:
+        sys.stdout.buffer.write(normalized_csv(result))
+        return 0
     if args.by_author:
         result = summarize_authors(result)
     print(json.dumps(result, ensure_ascii=True, sort_keys=True))

@@ -8,6 +8,7 @@ From the repository root, change to the example directory before running the com
 cd examples/fictional-book-catalog
 python3 catalog.py fictional.csv
 python3 catalog.py --by-author fictional.csv
+python3 catalog.py --normalized-csv fictional.csv
 python3 test_catalog.py
 ```
 
@@ -15,9 +16,16 @@ The optional `--by-author` flag instead prints a JSON object with a total
 `count` and an `authors` array of author names and book-entry counts. It groups
 by exact trimmed author text, preserves case and Unicode distinctions, counts
 duplicate rows separately, and sorts author groups in Unicode code-point order.
-The same full-input validation applies in both modes; the default output
-is unchanged.
 
-The original seven fixed test cases cover trimming, a quoted comma, an incorrect header, a missing field, empty input, an unterminated quoted field, and header-only input. Five additional fixed cases cover header whitespace, reversed headers, multiple records in input order, a valid record followed by an invalid record (no partial output), and non-ASCII UTF-8 text. Tests use temporary local files; the five additional cases also compare exact stdout and stderr bytes, including newlines. Ten author-summary regression cases check exact outputs, author counting and ordering, invalid input, and unchanged default mode.
+The optional `--normalized-csv` flag instead emits UTF-8 CSV with the fixed
+`title,author` header, trimmed fields, original row order and duplicate rows
+preserved. Record separators are CRLF, including the final record; standard
+CSV quoting preserves delimiters, quotations and embedded line breaks in
+fields. Normalized content goes to stdout; the command creates no output file
+and does not change the input.
+The two optional modes are mutually exclusive. All three modes use the same
+full-input validation; the default JSON and author-count output are unchanged.
 
-Scope: small fictional catalogs, Python standard library. No integration with Squire, external services, runtime, agent, or benchmark systems. The CSV parser uses Python's strict CSV mode; the example does not claim comprehensive validation for every CSV dialect. The initial seven cases passed through the CLI using /dev/stdin in a read-only environment. The committed temporary-file test script was subsequently executed locally with Python 3.14.4 against the unchanged catalog implementation, and all seven cases passed. A subsequent local Python 3.14.4 run of the expanded suite passed all twelve cases. The author-summary extension subsequently passed all twenty-two fixed cases locally with Python 3.14.4.
+The original seven fixed test cases cover trimming, a quoted comma, an incorrect header, a missing field, empty input, an unterminated quoted field, and header-only input. Five additional fixed cases cover header whitespace, reversed headers, multiple records in input order, a valid record followed by an invalid record (no partial output), and non-ASCII UTF-8 text. Tests use temporary local files; the five additional cases also compare exact stdout and stderr bytes, including newlines. Ten author-summary regression cases check exact outputs, author counting and ordering, invalid input, and unchanged default mode. Fifteen normalized-CSV regression cases check exact content bytes, quoting, line endings, Unicode, existing mode compatibility and invalid input; the conflicting-options case checks exit status, empty stdout, and a diagnostic substring.
+
+Scope: small fictional catalogs, Python standard library. No integration with Squire, external services, runtime, agent, or benchmark systems. The CSV parser uses Python's strict CSV mode; the example does not claim comprehensive validation for every CSV dialect. The initial seven cases passed through the CLI using /dev/stdin in a read-only environment. The committed temporary-file test script was subsequently executed locally with Python 3.14.4 against the unchanged catalog implementation, and all seven cases passed. A subsequent local Python 3.14.4 run of the expanded suite passed all twelve cases. The author-summary extension subsequently passed all twenty-two fixed cases locally with Python 3.14.4. The normalized-CSV extension subsequently passed all thirty-seven fixed cases locally with Python 3.14.4.
