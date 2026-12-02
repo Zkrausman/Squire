@@ -27,10 +27,10 @@
     label { display: block; font-weight: 700; margin-bottom: .4rem; }
     input[type=file] { max-width: 100%; font: inherit; padding: .45rem 0; }
     .filter-control { margin-top: 1rem; }
-    input[type=search] { width: min(100%, 30rem); padding: .5rem; font: inherit;
+    input[type=search], select { width: min(100%, 30rem); padding: .5rem; font: inherit;
       color: var(--text); background: var(--bg); border: 1px solid var(--line);
       border-radius: .4rem; }
-    input:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
+    input:focus-visible, select:focus-visible, a:focus-visible { outline: .2rem solid var(--focus);
       outline-offset: .2rem; }
     code { font-size: .95em; overflow-wrap: anywhere; }
     .help, .status { margin: .4rem 0 0; }
@@ -74,7 +74,18 @@
         <label for="record-filter">Filter by title or source</label>
         <input id="record-filter" type="search" aria-describedby="filter-help" disabled>
         <p id="filter-help" class="help">Match any part of an artifact title or source label,
-          ignoring case. Clear the text to show all supplied records.</p>
+          ignoring case. Clear the text to remove this restriction.</p>
+      </div>
+      <div class="filter-control">
+        <label for="availability-filter">Filter by reported saved-copy state</label>
+        <select id="availability-filter" aria-describedby="availability-help" disabled>
+          <option value="all" selected>All saved-copy states</option>
+          <option value="available">Available</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="unknown">Unknown</option>
+        </select>
+        <p id="availability-help" class="help">Matches the supplied copy state, not actual artifact
+          access. Combines with the title or source filter.</p>
       </div>
       <p id="status" class="status" role="status" aria-live="polite">No example selected.</p>
     </div>
@@ -205,6 +216,7 @@
 
       const input = document.getElementById('record-file');
       const filter = document.getElementById('record-filter');
+      const availabilityFilter = document.getElementById('availability-filter');
       const status = document.getElementById('status');
       const project = document.getElementById('project-label');
       const rows = document.getElementById('records');
@@ -223,6 +235,8 @@
         displayedExample = null;
         filter.value = '';
         filter.disabled = true;
+        availabilityFilter.value = 'all';
+        availabilityFilter.disabled = true;
         project.textContent = 'No example displayed.';
         rows.replaceChildren();
         status.textContent = message;
@@ -231,9 +245,11 @@
         // Only fixed element names/classes and textContent are used. No input
         // field becomes a URL, attribute name, HTML source or executable code.
         const query = filter.value.trim().toLowerCase();
-        const visible = query ? data.records.filter(row =>
-          row.title.toLowerCase().includes(query) || row.source_title.toLowerCase().includes(query)) :
-          data.records;
+        const wantedAvailability = availabilityFilter.value;
+        const hasFilter = query.length > 0 || wantedAvailability !== 'all';
+        const visible = hasFilter ? data.records.filter(row =>
+          (!query || row.title.toLowerCase().includes(query) || row.source_title.toLowerCase().includes(query)) &&
+          (wantedAvailability === 'all' || row.availability === wantedAvailability)) : data.records;
         const cards = document.createDocumentFragment();
         for (const row of visible) {
           const card = document.createElement('article');
@@ -249,14 +265,16 @@
         project.textContent = data.project_title;
         rows.replaceChildren(cards);
         if (data.records.length === 0) status.textContent = 'Example has no supplied records.';
-        else if (query) status.textContent = (visible.length === 0 ? 'No matching records. ' : '') +
+        else if (hasFilter) status.textContent = (visible.length === 0 ? 'No matching records. ' : '') +
           visible.length + ' of ' + data.records.length + ' fictional records displayed.';
         else status.textContent = data.records.length +
           (data.records.length === 1 ? ' fictional record displayed.' : ' fictional records displayed.');
       }
-      filter.addEventListener('input', () => {
+      function refreshFilters() {
         if (displayedExample !== null && !filter.disabled) show(displayedExample);
-      });
+      }
+      filter.addEventListener('input', refreshFilters);
+      availabilityFilter.addEventListener('change', refreshFilters);
       input.addEventListener('change', async () => {
         const thisSelection = ++selection;
         clear('No example selected.');
@@ -273,6 +291,7 @@
           const data = readExample(bytes);
           displayedExample = data;
           filter.disabled = data.records.length === 0;
+          availabilityFilter.disabled = filter.disabled;
           show(data);
         } catch {
           if (thisSelection === selection) clear('Unsupported or malformed example. No records displayed.');
