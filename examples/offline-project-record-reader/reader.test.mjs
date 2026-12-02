@@ -24,8 +24,8 @@ class Element {
     this.files = [];
     this.change = null;
     this.input = null;
-    this.value = '';
-    this.disabled = tag === 'record-filter';
+    this.value = tag === 'availability-filter' ? 'all' : '';
+    this.disabled = tag === 'record-filter' || tag === 'availability-filter';
   }
   set textContent(value) {
     this.text = String(value);
@@ -65,7 +65,7 @@ const changedSample = edit => {
 };
 
 function reader() {
-  const refs = new Map(['record-file', 'record-filter', 'status', 'project-label', 'records']
+  const refs = new Map(['record-file', 'record-filter', 'availability-filter', 'status', 'project-label', 'records']
     .map(id => [id, new Element(id)]));
   const createdTags = [];
   const document = {
@@ -83,7 +83,15 @@ function reader() {
   runInNewContext(inlineScript, {document, TextDecoder}, {timeout: 1000});
   const input = refs.get('record-file');
   const filter = refs.get('record-filter');
+  const availabilityFilter = refs.get('availability-filter');
   return {
+    availabilityFilter,
+    setAvailability(choice) {
+      assert.equal(availabilityFilter.disabled, false);
+      assert(['all', 'available', 'unavailable', 'unknown'].includes(choice));
+      availabilityFilter.value = choice;
+      availabilityFilter.change();
+    },
     filter,
     setFilter(query) {
       assert.equal(filter.disabled, false);
@@ -418,6 +426,181 @@ test('late older read cannot restore a previous filter or dataset', async () => 
   delayed.complete();
   await oldTurn;
   assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.filter.value, 'invitation');
+  assert.deepEqual(visibleTitles(view), ['Garden invitation']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+function assertAvailabilityReset(view, disabled) {
+  assert.equal(view.availabilityFilter.value, 'all');
+  assert.equal(view.availabilityFilter.disabled, disabled);
+  assertFilterReset(view, disabled);
+}
+
+test('saved-copy selector has native label, help, fixed options and disabled default', () => {
+  assert.match(html, /<label for="availability-filter">Filter by reported saved-copy state<\/label>/);
+  assert.match(html, /<select id="availability-filter" aria-describedby="availability-help" disabled>/);
+  assert.match(html, /<option value="all" selected>All saved-copy states<\/option>/);
+  assert.match(html, /<option value="available">Available<\/option>/);
+  assert.match(html, /<option value="unavailable">Unavailable<\/option>/);
+  assert.match(html, /<option value="unknown">Unknown<\/option>/);
+  assert.match(html, /<p id="availability-help" class="help">Matches the supplied copy state, not actual artifact/);
+  assert.match(html, /select:focus-visible/);
+  const view = reader();
+  assertAvailabilityReset(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+});
+
+test('all is default; available preserves the first two rows and counts', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  assertAvailabilityReset(view, false);
+  assert.deepEqual(visibleTitles(view), allTitles);
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+  const original = view.rows.children.map(rowFields);
+  view.setAvailability('available');
+  assert.deepEqual(view.rows.children.map(rowFields), original.slice(0, 2));
+  assert.equal(view.status.textContent, '2 of 3 fictional records displayed.');
+});
+
+test('unknown returns its original review and reference fields; All restores rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  const original = view.rows.children.map(rowFields);
+  view.setAvailability('unknown');
+  assert.deepEqual(view.rows.children.map(rowFields), [original[2]]);
+  assert.equal(original[2][3], 'Unknown');
+  assert.equal(original[2][5], 'Revision requested');
+  assert.equal(original[2][7], 'No supplied reference');
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+  view.setAvailability('all');
+  assert.deepEqual(view.rows.children.map(rowFields), original);
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+});
+
+test('unavailable with no matches is explicit and changing state recovers rows', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setAvailability('unavailable');
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'No matching records. 0 of 3 fictional records displayed.');
+  view.setAvailability('available');
+  assert.deepEqual(visibleTitles(view), allTitles.slice(0, 2));
+  assert.equal(view.status.textContent, '2 of 3 fictional records displayed.');
+});
+
+test('explicit unavailable copy remains distinct from accepted review', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].availability = 'unavailable';
+    data.records[0].artifact_ref = null;
+  })));
+  view.setAvailability('unavailable');
+  assert.deepEqual(visibleTitles(view), ['Reading circle guide']);
+  assert.deepEqual(rowFields(view.rows.children[0]), [
+    'Reading circle guide', 'Source: Fictional meeting record A',
+    'Saved copy (reported)', 'Unavailable', 'Review (reported)', 'Accepted',
+    'Reference label', 'No supplied reference',
+  ]);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('text and availability combine; clearing text retains reported state', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('record B');
+  view.setAvailability('available');
+  assert.deepEqual(visibleTitles(view), ['Discussion prompts']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+  view.setAvailability('unknown');
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'No matching records. 0 of 3 fictional records displayed.');
+  view.setFilter('');
+  assert.equal(view.availabilityFilter.value, 'unknown');
+  assert.deepEqual(visibleTitles(view), ['Room layout note']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+});
+
+test('choosing All retains the text restriction until text is cleared', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setAvailability('unknown');
+  view.setFilter('guide');
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'No matching records. 0 of 3 fictional records displayed.');
+  view.setAvailability('all');
+  assert.equal(view.filter.value, 'guide');
+  assert.deepEqual(visibleTitles(view), ['Reading circle guide']);
+  assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
+  view.setFilter('');
+  assert.deepEqual(visibleTitles(view), allTitles);
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+});
+
+test('pending replacement resets both filters immediately and restores defaults on load', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('record B');
+  view.setAvailability('available');
+  const delayed = pendingSample();
+  const turn = view.select(delayed.file);
+  assertAvailabilityReset(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'Reading the selected example.');
+  delayed.complete();
+  await turn;
+  assertAvailabilityReset(view, false);
+  assert.deepEqual(visibleTitles(view), allTitles);
+  assert.equal(view.status.textContent, '3 fictional records displayed.');
+});
+
+test('invalid, failed, and empty selections reset both filter controls', async () => {
+  const view = reader();
+  const actions = [
+    [() => view.select(asSelectedFile('{')), /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select({size: 5, arrayBuffer: async () => { throw Error('fictional read failure'); }}),
+      /^Unsupported or malformed example\. No records displayed\.$/],
+    [() => view.select(), /^No example selected\.$/],
+  ];
+  for (const [select, message] of actions) {
+    await view.select(asSelectedFile(sampleBytes));
+    assertAvailabilityReset(view, false);
+    view.setFilter('record B');
+    view.setAvailability('available');
+    await select();
+    assertCleared(view, message);
+    assertAvailabilityReset(view, true);
+  }
+  await view.select(asSelectedFile(sampleBytes));
+  assertAvailabilityReset(view, false);
+  assert.deepEqual(visibleTitles(view), allTitles);
+});
+
+test('valid empty dataset resets and disables both filters without no-match status', async () => {
+  const view = reader();
+  await view.select(asSelectedFile(sampleBytes));
+  view.setFilter('guide');
+  view.setAvailability('available');
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assertAvailabilityReset(view, true);
+  assert.deepEqual(visibleTitles(view), []);
+  assert.equal(view.status.textContent, 'Example has no supplied records.');
+});
+
+test('late older read preserves newer availability and text restrictions', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile(changedSample(data => {
+    data.project_title = 'Second fictional selection';
+    data.records[0].title = 'Garden invitation';
+  })));
+  view.setAvailability('available');
+  view.setFilter('invitation');
+  delayed.complete();
+  await oldTurn;
+  assert.equal(view.project.textContent, 'Second fictional selection');
+  assert.equal(view.availabilityFilter.value, 'available');
   assert.equal(view.filter.value, 'invitation');
   assert.deepEqual(visibleTitles(view), ['Garden invitation']);
   assert.equal(view.status.textContent, '1 of 3 fictional records displayed.');
