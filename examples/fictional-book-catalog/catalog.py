@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import sys
+from collections import Counter
 
 
 def summarize(path):
@@ -24,8 +25,16 @@ def summarize(path):
         return {"count": len(books), "books": books}
 
 
+def summarize_authors(catalog):
+    counts = Counter(book["author"] for book in catalog["books"])
+    return {"count": catalog["count"], "authors": [
+        {"author": author, "count": count} for author, count in sorted(counts.items())
+    ]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--by-author", action="store_true", help="Summarize book-entry counts by author")
     parser.add_argument("path", help="Local UTF-8 CSV file")
     args = parser.parse_args()
     try:
@@ -33,6 +42,8 @@ def main():
     except (OSError, UnicodeError, csv.Error, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+    if args.by_author:
+        result = summarize_authors(result)
     print(json.dumps(result, ensure_ascii=True, sort_keys=True))
     return 0
 
