@@ -8,7 +8,7 @@ from collections import Counter
 
 
 def summarize(path):
-    with open(path, encoding="utf-8", newline="") as source:
+    with open(path, encoding="utf-8-sig", newline="") as source:
         reader = csv.reader(source, strict=True)
         header = next(reader, None)
         if header is None:
