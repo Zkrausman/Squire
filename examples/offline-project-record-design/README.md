@@ -13,6 +13,22 @@ the JSON and HTML. The record and displayed text are an illustrative
 pair only. Do not substitute actual records or point this page at a
 user's filesystem.
 
+## Offline transcription consistency
+
+From the repository root, run:
+
+```sh
+python3 examples/offline-project-record-design/test_record_design.py
+```
+
+The standard-library checks compare the manually transcribed source to the
+bundled fictional JSON: project title, record count/order, exact source labels,
+reported availability and review states, and local reference treatment. They
+also reconcile the counts derived from displayed status labels (not a numerical
+widget). Three deliberately changed in-memory copies verify that mismatched
+source, review-count or reference evidence is detected. This is source
+consistency, not a browser, accessibility, participant or actual-record test.
+
 ## Proposed minimum shape
 
 The demonstration document contains exactly three top-level fields:
