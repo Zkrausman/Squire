@@ -46,6 +46,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--by-author", action="store_true", help="Summarize book-entry counts by author")
     modes.add_argument("--normalized-csv", action="store_true", help="Print the validated catalog as normalized CSV")
+    modes.add_argument("--count-only", action="store_true", help="Print only the selected book-entry count")
     parser.add_argument("--author-filter", metavar="TEXT", help="Keep authors containing literal text, ignoring case")
     parser.add_argument("--title-filter", metavar="TEXT", help="Keep titles containing literal text, ignoring case")
     parser.add_argument("path", help="Local UTF-8 CSV file")
@@ -63,6 +64,9 @@ def main():
         query = args.title_filter.casefold()
         books = [book for book in result["books"] if query in book["title"].casefold()]
         result = {"count": len(books), "books": books}
+    if args.count_only:
+        print(result["count"])
+        return 0
     if args.normalized_csv:
         sys.stdout.buffer.write(normalized_csv(result))
         return 0
