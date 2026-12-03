@@ -49,6 +49,7 @@ def main():
     modes.add_argument("--count-only", action="store_true", help="Print only the selected book-entry count")
     parser.add_argument("--author-filter", metavar="TEXT", help="Keep authors containing literal text, ignoring case")
     parser.add_argument("--title-filter", metavar="TEXT", help="Keep titles containing literal text, ignoring case")
+    parser.add_argument("--sort", choices=("title", "author"), help="Sort selected rows by case-insensitive title or author")
     parser.add_argument("path", help="Local UTF-8 CSV file")
     args = parser.parse_args()
     try:
@@ -64,6 +65,8 @@ def main():
         query = args.title_filter.casefold()
         books = [book for book in result["books"] if query in book["title"].casefold()]
         result = {"count": len(books), "books": books}
+    if args.sort is not None:
+        result["books"] = sorted(result["books"], key=lambda book: book[args.sort].casefold())
     if args.count_only:
         print(result["count"])
         return 0

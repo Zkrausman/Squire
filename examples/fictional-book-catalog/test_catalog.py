@@ -195,3 +195,33 @@ run = subprocess.run([sys.executable, "-B", str(APP), "--help"], capture_output=
 assert (run.returncode, run.stderr) == (0, b""), run
 assert b"--count-only" in run.stdout and b"Print only the selected book-entry count" in run.stdout, run
 print("count only: help PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Stable casefolded row ordering, applied only after full validation and selection.
+SORT_DATA = 'title,author\nZebra,Ada\nmoon,Mira\nMoon,Ada\nAtlas,mira\nmoon,Mira\n'
+SORT_CASES = [
+    ('title sort stable case ties', SORT_DATA, 'title', [], 0, b'{"books": [{"author": "mira", "title": "Atlas"}, {"author": "Mira", "title": "moon"}, {"author": "Ada", "title": "Moon"}, {"author": "Mira", "title": "moon"}, {"author": "Ada", "title": "Zebra"}], "count": 5}\n', b''),
+    ('author sort stable ties and distinct spelling', SORT_DATA, 'author', [], 0, b'{"books": [{"author": "Ada", "title": "Zebra"}, {"author": "Ada", "title": "Moon"}, {"author": "Mira", "title": "moon"}, {"author": "mira", "title": "Atlas"}, {"author": "Mira", "title": "moon"}], "count": 5}\n', b''),
+    ('Unicode casefold sort and tie', 'title,author\nÉlan,Ada\nStraße,Mira\nSTRASSE,Ada\nZebra,Mira\n', 'title', ['--normalized-csv'], 0, 'title,author\r\nStraße,Mira\r\nSTRASSE,Ada\r\nZebra,Mira\r\nÉlan,Ada\r\n'.encode(), b''),
+    ('combined filters then stable sort', SORT_DATA, 'title', ['--title-filter', 'mo', '--author-filter', 'mira', '--normalized-csv'], 0, b'title,author\r\nmoon,Mira\r\nmoon,Mira\r\n', b''),
+    ('title sort after author filter', SORT_DATA, 'title', ['--author-filter', 'ada', '--normalized-csv'], 0, b'title,author\r\nMoon,Ada\r\nZebra,Ada\r\n', b''),
+    ('quoted title stays quoted', 'title,author\nZebra,Ada\n"Stars, Again",Mira\n', 'title', ['--normalized-csv'], 0, b'title,author\r\n"Stars, Again",Mira\r\nZebra,Ada\r\n', b''),
+    ('author groups retain exact ordering', SORT_DATA, 'title', ['--by-author'], 0, b'{"authors": [{"author": "Ada", "count": 2}, {"author": "Mira", "count": 2}, {"author": "mira", "count": 1}], "count": 5}\n', b''),
+    ('count only unaffected', SORT_DATA, 'author', ['--count-only', '--title-filter', 'moon'], 0, b'3\n', b''),
+    ('zero matches still success', SORT_DATA, 'title', ['--title-filter', 'other', '--normalized-csv'], 0, b'title,author\r\n', b''),
+    ('invalid unselected row still fails', 'title,author\nMoon,Ada\nStars,\n', 'author', ['--title-filter', 'moon'], 1, b'', b'Error: line 3: expected two nonempty fields\n'),
+]
+for name, data, key, options, code, output, error in SORT_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), "--sort", key, *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output, error), (name, run)
+    print("sort:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "fictional.csv"
+    path.write_bytes(b"title,author\nMoon,Ada\n")
+    run = subprocess.run([sys.executable, "-B", str(APP), "--sort", "year", str(path)], capture_output=True)
+assert (run.returncode, run.stdout) == (2, b""), run
+assert b"invalid choice" in run.stderr and b"year" in run.stderr, run
+print("sort: invalid choice PASS", run.returncode, repr(run.stdout), repr(run.stderr))
