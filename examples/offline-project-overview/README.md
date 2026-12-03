@@ -14,6 +14,22 @@ and [human-review package guide](../../docs/human-review-package.md).
 It does not modify the existing review package, report, worksheet,
 decision contract or its receipts.
 
+## Offline source acceptance
+
+From the repository root, run the standard-library source checks:
+
+```sh
+python3 examples/offline-project-overview/test_overview.py
+```
+
+The checks inspect this exact fictional HTML and bundled local file targets:
+unique IDs, resolving anchors/assets, labeled sections and cards, explicit
+status meanings, and no open link on the unavailable Seasonal notes card.
+Five deliberately modified in-memory fixtures verify that the checkers reject
+missing or inconsistent source evidence. They do not modify the page or
+launch a browser. Passing is source consistency only, not browser, visual,
+keyboard, screen-reader or participant acceptance.
+
 ## Three bounded milestones
 
 | Milestone | Deliverable | Acceptance and dependency |
