@@ -114,3 +114,27 @@ for options in ([], ["--by-author"], ["--normalized-csv"]):
     expected = (1, b"", b"Error: line 3: expected two nonempty fields\n")
     assert (run.returncode, run.stdout, run.stderr) == expected, (options, run)
     print("extra column:", options or ["default"], "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Fixed author-filter cases: exact bytes, including no-match and full validation.
+FILTER_DATA = 'title,author\nMoon, Mira Vale \nStars,Ada Reed\nAtlas,mira vale\nMoon,Mira Vale\n'
+AUTHOR_FILTER_CASES = [
+    ('partial case-insensitive matches and duplicates', FILTER_DATA, 'MiRa', [], 0, '{"books": [{"author": "Mira Vale", "title": "Moon"}, {"author": "mira vale", "title": "Atlas"}, {"author": "Mira Vale", "title": "Moon"}], "count": 3}\n', ''),
+    ('no match JSON', FILTER_DATA, 'Nobody', [], 0, '{"books": [], "count": 0}\n', ''),
+    ('no match author counts', FILTER_DATA, 'Nobody', ['--by-author'], 0, '{"authors": [], "count": 0}\n', ''),
+    ('no match normalized CSV', FILTER_DATA, 'Nobody', ['--normalized-csv'], 0, 'title,author\r\n', ''),
+    ('casefold Unicode', 'title,author\nNotes,Straße\nAtlas,Other\n', 'STRASSE', [], 0, '{"books": [{"author": "Stra\\u00dfe", "title": "Notes"}], "count": 1}\n', ''),
+    ('quoted author literal punctuation', 'title,author\nNotes,"Reed, Ada"\nAtlas,Reed Ada\n', ', A', ['--normalized-csv'], 0, 'title,author\r\nNotes,"Reed, Ada"\r\n', ''),
+    ('literal pattern characters', 'title,author\nNotes,Ada [Reed]\nAtlas,Ada Reed\n', '[REED]', [], 0, '{"books": [{"author": "Ada [Reed]", "title": "Notes"}], "count": 1}\n', ''),
+    ('group sorting and spelling unchanged', FILTER_DATA, 'vale', ['--by-author'], 0, '{"authors": [{"author": "Mira Vale", "count": 2}, {"author": "mira vale", "count": 1}], "count": 3}\n', ''),
+    ('normalized order and duplicates', FILTER_DATA, 'vale', ['--normalized-csv'], 0, 'title,author\r\nMoon,Mira Vale\r\nAtlas,mira vale\r\nMoon,Mira Vale\r\n', ''),
+    ('empty query matches all', 'title,author\nMoon,Ada Reed\n', '', [], 0, '{"books": [{"author": "Ada Reed", "title": "Moon"}], "count": 1}\n', ''),
+    ('query whitespace is literal', 'title,author\nMoon,Ada Reed\n', ' Ada', [], 0, '{"books": [], "count": 0}\n', ''),
+    ('invalid unselected row still fails', 'title,author\nMoon,Ada Reed\nStars,\n', 'Ada', ['--normalized-csv'], 1, '', 'Error: line 3: expected two nonempty fields\n'),
+]
+for name, data, query, options, code, output, error in AUTHOR_FILTER_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, "--author-filter", query, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
+    print("author filter:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
