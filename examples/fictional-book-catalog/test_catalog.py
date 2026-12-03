@@ -104,3 +104,13 @@ for name, data, options, code, output, error in BOM_CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
     assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
     print("UTF-8 signature:", name, "PASS", run.returncode, repr(run.stdout.decode("utf-8")), repr(run.stderr.decode("utf-8")))
+
+# A later record with extra columns must fail before any mode emits output.
+for options in ([], ["--by-author"], ["--normalized-csv"]):
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(b"title,author\nMoon Garden,Ada Reed\nStars Again,Mira Vale,Extra\n")
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
+    expected = (1, b"", b"Error: line 3: expected two nonempty fields\n")
+    assert (run.returncode, run.stdout, run.stderr) == expected, (options, run)
+    print("extra column:", options or ["default"], "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
