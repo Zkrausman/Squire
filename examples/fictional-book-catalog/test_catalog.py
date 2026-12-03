@@ -225,3 +225,39 @@ with TemporaryDirectory() as folder:
 assert (run.returncode, run.stdout) == (2, b""), run
 assert b"invalid choice" in run.stderr and b"year" in run.stderr, run
 print("sort: invalid choice PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Preview limit applies after full validation, selection and optional sorting.
+LIMIT_DATA = 'title,author\nZebra,Ada\nMoon,Mira\nAtlas,Ada\nMoon,Mira\n'
+LIMIT_CASES = [
+    ('first supplied row', LIMIT_DATA, '1', [], 0, b'{"books": [{"author": "Ada", "title": "Zebra"}], "count": 1}\n', b''),
+    ('zero JSON', LIMIT_DATA, '0', [], 0, b'{"books": [], "count": 0}\n', b''),
+    ('zero CSV', LIMIT_DATA, '0', ['--normalized-csv'], 0, b'title,author\r\n', b''),
+    ('larger than result', LIMIT_DATA, '8', ['--author-filter', 'ada'], 0, b'{"books": [{"author": "Ada", "title": "Zebra"}, {"author": "Ada", "title": "Atlas"}], "count": 2}\n', b''),
+    ('sorting precedes limit', LIMIT_DATA, '2', ['--sort', 'title', '--normalized-csv'], 0, b'title,author\r\nAtlas,Ada\r\nMoon,Mira\r\n', b''),
+    ('combined filters then sort and limit', LIMIT_DATA, '1', ['--author-filter', 'ada', '--title-filter', 'a', '--sort', 'title'], 0, b'{"books": [{"author": "Ada", "title": "Atlas"}], "count": 1}\n', b''),
+    ('duplicate matches preserved', LIMIT_DATA, '2', ['--title-filter', 'moon', '--normalized-csv'], 0, b'title,author\r\nMoon,Mira\r\nMoon,Mira\r\n', b''),
+    ('no matches', LIMIT_DATA, '2', ['--title-filter', 'Ocean'], 0, b'{"books": [], "count": 0}\n', b''),
+    ('invalid later row fails despite limit', 'title,author\nMoon,Ada\nStars,\n', '1', [], 1, b'', b'Error: line 3: expected two nonempty fields\n'),
+    ('header-only still invalid at zero', 'title,author\n', '0', [], 1, b'', b'Error: no book rows\n'),
+]
+for name, data, limit, options, code, output, error in LIMIT_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), "--limit", limit, *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output, error), (name, run)
+    print("limit:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+for limit, options, diagnostic in [
+    ('-1', [], b'--limit must be nonnegative'),
+    ('1.5', [], b'invalid int value'),
+    ('2', ['--count-only'], b'--limit cannot be combined with --count-only or --by-author'),
+    ('2', ['--by-author'], b'--limit cannot be combined with --count-only or --by-author'),
+]:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(LIMIT_DATA.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), "--limit", limit, *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout) == (2, b""), run
+    assert diagnostic in run.stderr, run
+    print("limit:", limit, options, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
