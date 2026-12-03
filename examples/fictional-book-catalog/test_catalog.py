@@ -138,3 +138,27 @@ for name, data, query, options, code, output, error in AUTHOR_FILTER_CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), *options, "--author-filter", query, str(path)], capture_output=True)
     assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
     print("author filter:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Title selection and intersection with the existing author selection.
+TITLE_DATA = 'title,author\nMoon Garden,Mira Vale\nStars,Ada Reed\nMoon Atlas,Ada Reed\nMoon Garden,Mira Vale\n'
+TITLE_FILTER_CASES = [
+    ('title case-insensitive order and duplicates', TITLE_DATA, 'mOoN', [], 0, '{"books": [{"author": "Mira Vale", "title": "Moon Garden"}, {"author": "Ada Reed", "title": "Moon Atlas"}, {"author": "Mira Vale", "title": "Moon Garden"}], "count": 3}\n', ''),
+    ('combined AND default', TITLE_DATA, 'moon', ['--author-filter', 'MIRA'], 0, '{"books": [{"author": "Mira Vale", "title": "Moon Garden"}, {"author": "Mira Vale", "title": "Moon Garden"}], "count": 2}\n', ''),
+    ('combined AND authors', TITLE_DATA, 'moon', ['--author-filter', 'ada', '--by-author'], 0, '{"authors": [{"author": "Ada Reed", "count": 1}], "count": 1}\n', ''),
+    ('combined AND normalized CSV', TITLE_DATA, 'garden', ['--author-filter', 'vale', '--normalized-csv'], 0, 'title,author\r\nMoon Garden,Mira Vale\r\nMoon Garden,Mira Vale\r\n', ''),
+    ('no match default', TITLE_DATA, 'Ocean', [], 0, '{"books": [], "count": 0}\n', ''),
+    ('no match intersection authors', TITLE_DATA, 'stars', ['--author-filter', 'mira', '--by-author'], 0, '{"authors": [], "count": 0}\n', ''),
+    ('no match intersection CSV', TITLE_DATA, 'stars', ['--author-filter', 'mira', '--normalized-csv'], 0, 'title,author\r\n', ''),
+    ('Unicode casefold', 'title,author\nStraße Notes,Ada Reed\nAtlas,Mira Vale\n', 'STRASSE', [], 0, '{"books": [{"author": "Ada Reed", "title": "Stra\\u00dfe Notes"}], "count": 1}\n', ''),
+    ('quoted literal punctuation', 'title,author\n"Stars, Again",Ada Reed\nStars Again,Mira Vale\n', ', AGAIN', ['--normalized-csv'], 0, 'title,author\r\n"Stars, Again",Ada Reed\r\n', ''),
+    ('empty query preserves author filter', TITLE_DATA, '', ['--author-filter', 'ada'], 0, '{"books": [{"author": "Ada Reed", "title": "Stars"}, {"author": "Ada Reed", "title": "Moon Atlas"}], "count": 2}\n', ''),
+    ('query whitespace literal', TITLE_DATA, ' Moon', [], 0, '{"books": [], "count": 0}\n', ''),
+    ('unselected malformed record fails', 'title,author\nMoon,Ada Reed\n"Stars,Mira Vale\n', 'moon', ['--author-filter', 'ada'], 1, '', 'Error: unexpected end of data\n'),
+]
+for name, data, query, options, code, output, error in TITLE_FILTER_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, "--title-filter", query, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
+    print("title filter:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))

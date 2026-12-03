@@ -47,6 +47,7 @@ def main():
     modes.add_argument("--by-author", action="store_true", help="Summarize book-entry counts by author")
     modes.add_argument("--normalized-csv", action="store_true", help="Print the validated catalog as normalized CSV")
     parser.add_argument("--author-filter", metavar="TEXT", help="Keep authors containing literal text, ignoring case")
+    parser.add_argument("--title-filter", metavar="TEXT", help="Keep titles containing literal text, ignoring case")
     parser.add_argument("path", help="Local UTF-8 CSV file")
     args = parser.parse_args()
     try:
@@ -57,6 +58,10 @@ def main():
     if args.author_filter is not None:
         query = args.author_filter.casefold()
         books = [book for book in result["books"] if query in book["author"].casefold()]
+        result = {"count": len(books), "books": books}
+    if args.title_filter is not None:
+        query = args.title_filter.casefold()
+        books = [book for book in result["books"] if query in book["title"].casefold()]
         result = {"count": len(books), "books": books}
     if args.normalized_csv:
         sys.stdout.buffer.write(normalized_csv(result))
