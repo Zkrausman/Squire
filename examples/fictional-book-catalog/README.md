@@ -10,6 +10,7 @@ python3 catalog.py fictional.csv
 python3 catalog.py --by-author fictional.csv
 python3 catalog.py --normalized-csv fictional.csv
 python3 catalog.py --author-filter "reed" fictional.csv
+python3 catalog.py --title-filter "moon" --author-filter "reed" fictional.csv
 python3 test_catalog.py
 ```
 
@@ -37,7 +38,14 @@ record would not match. No match is successful: JSON reports count zero with
 an empty array, or normalized CSV prints only its header and CRLF.
 The command never edits the input file.
 
+Use `--title-filter TEXT` to match the trimmed title with the same literal,
+case-folded substring rules, including empty queries and literal whitespace.
+When both filters are supplied, a record must match both (AND). All three
+output modes operate on the same selected records, retaining the existing
+order, grouping, spelling, duplicates, no-match behavior and full-input
+validation.
 
-The original seven fixed test cases cover trimming, a quoted comma, an incorrect header, a missing field, empty input, an unterminated quoted field, and header-only input. Five additional fixed cases cover header whitespace, reversed headers, multiple records in input order, a valid record followed by an invalid record (no partial output), and non-ASCII UTF-8 text. Tests use temporary local files; the five additional cases also compare exact stdout and stderr bytes, including newlines. Ten author-summary regression cases check exact outputs, author counting and ordering, invalid input, and unchanged default mode. Fifteen normalized-CSV regression cases check exact content bytes, quoting, line endings, Unicode, existing mode compatibility and invalid input; the conflicting-options case checks exit status, empty stdout, and a diagnostic substring. Five UTF-8-signature regression cases check all three modes, rejection of incorrect headers, and preservation of an interior U+FEFF field character. Three extra-column cases check all output modes. Twelve author-filter cases check literal matching, Unicode case folding, punctuation, no matches, order, grouping, duplicates and full-input validation.
+
+The original seven fixed test cases cover trimming, a quoted comma, an incorrect header, a missing field, empty input, an unterminated quoted field, and header-only input. Five additional fixed cases cover header whitespace, reversed headers, multiple records in input order, a valid record followed by an invalid record (no partial output), and non-ASCII UTF-8 text. Tests use temporary local files; the five additional cases also compare exact stdout and stderr bytes, including newlines. Ten author-summary regression cases check exact outputs, author counting and ordering, invalid input, and unchanged default mode. Fifteen normalized-CSV regression cases check exact content bytes, quoting, line endings, Unicode, existing mode compatibility and invalid input; the conflicting-options case checks exit status, empty stdout, and a diagnostic substring. Five UTF-8-signature regression cases check all three modes, rejection of incorrect headers, and preservation of an interior U+FEFF field character. Three extra-column cases check all output modes. Twelve author-filter cases check literal matching, Unicode case folding, punctuation, no matches, order, grouping, duplicates and full-input validation. Twelve title-filter cases cover all three output modes, combined filtering, Unicode, quoted fields, empty queries and invalid unselected records.
 
 Scope: small fictional catalogs, Python standard library. No integration with Squire, external services, runtime, agent, or benchmark systems. The CSV parser uses Python's strict CSV mode; the example does not claim comprehensive validation for every CSV dialect. The initial seven cases passed through the CLI using /dev/stdin in a read-only environment. The committed temporary-file test script was subsequently executed locally with Python 3.14.4 against the unchanged catalog implementation, and all seven cases passed. A subsequent local Python 3.14.4 run of the expanded suite passed all twelve cases. The author-summary extension subsequently passed all twenty-two fixed cases locally with Python 3.14.4. The normalized-CSV extension subsequently passed all thirty-seven fixed cases locally with Python 3.14.4. The UTF-8-signature repair subsequently passed all forty-two fixed cases locally with Python 3.14.4.
