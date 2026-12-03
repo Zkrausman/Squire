@@ -162,3 +162,36 @@ for name, data, query, options, code, output, error in TITLE_FILTER_CASES:
         run = subprocess.run([sys.executable, "-B", str(APP), *options, "--title-filter", query, str(path)], capture_output=True)
     assert (run.returncode, run.stdout, run.stderr) == (code, output.encode("utf-8"), error.encode("utf-8")), (name, run)
     print("title filter:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Fixed count-only cases and CLI help/option compatibility.
+COUNT_CASES = [
+    ('unfiltered duplicates count', 'title,author\nMoon,Ada\nStars,Mira\nMoon,Ada\n', [], 0, b'3\n', b''),
+    ('no matches', 'title,author\nMoon,Ada\n', ['--title-filter', 'Stars'], 0, b'0\n', b''),
+    ('Unicode combined filters', 'title,author\nStraße,René\nStraße,Ada\nMoon,René\nStraße,René\n', ['--title-filter', 'STRASSE', '--author-filter', 'RENÉ'], 0, b'2\n', b''),
+    ('author filter alone', 'title,author\nMoon,Ada\nStars,Mira\n', ['--author-filter', 'ADA'], 0, b'1\n', b''),
+    ('empty queries select all', 'title,author\nMoon,Ada\nStars,Mira\n', ['--title-filter', '', '--author-filter', ''], 0, b'2\n', b''),
+    ('empty input invalid', '', [], 1, b'', b'Error: empty input\n'),
+    ('header only invalid', 'title,author\n', [], 1, b'', b'Error: no book rows\n'),
+    ('invalid nonmatching row', 'title,author\nMoon,Ada\nStars,\n', ['--title-filter', 'moon'], 1, b'', b'Error: line 3: expected two nonempty fields\n'),
+]
+for name, data, options, code, output, error in COUNT_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), "--count-only", *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output, error), (name, run)
+    print("count only:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+for conflicting in ("--by-author", "--normalized-csv"):
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(b"title,author\nMoon,Ada\n")
+        run = subprocess.run([sys.executable, "-B", str(APP), "--count-only", conflicting, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout) == (2, b""), run
+    assert f"argument {conflicting}: not allowed with argument --count-only".encode() in run.stderr, run
+    print("count only:", conflicting, "conflict PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+run = subprocess.run([sys.executable, "-B", str(APP), "--help"], capture_output=True)
+assert (run.returncode, run.stderr) == (0, b""), run
+assert b"--count-only" in run.stdout and b"Print only the selected book-entry count" in run.stdout, run
+print("count only: help PASS", run.returncode, repr(run.stdout), repr(run.stderr))
