@@ -29,6 +29,9 @@ test('deterministic exact output separates observations, named checks and commit
     `  Post-merge: SUCCESS; commit=${merge}; MATCHED_SUPPLIED_COMMIT`,
     '  desktop', `  Pre-merge: SUCCESS; commit=${head}; MATCHED_SUPPLIED_COMMIT`,
     `  Post-merge: SUCCESS; commit=${merge}; MATCHED_SUPPLIED_COMMIT`,
+    'Check evidence counts by phase (supplied rows only; not a gate decision):',
+    '  Pre-merge: matched_success=2; matched_failure=0; matched_other_terminal=0; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=0; missing=0',
+    '  Post-merge: matched_success=2; matched_failure=0; matched_other_terminal=0; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=0; missing=0',
     'No reviewer authenticity, hosted approval, merge lineage, check completeness, or delivery authority established.',
   ].join('\n') + '\n';
   const data = sample();
@@ -69,6 +72,55 @@ test('missing, unknown, and matched-but-pending are distinct, with no inferred c
   assert(formatPrDeliveryEvidence(bytes(data)).includes(`Post-merge: PENDING; commit=${merge}; UNKNOWN_COMMIT_RELATION`));
   data.checks = [];
   assert(formatPrDeliveryEvidence(bytes(data)).includes('MISSING (no named checks supplied)'));
+});
+
+test('mixed evidence counts partition each phase without treating incomplete or stale observations as failures', () => {
+  const data = sample();
+  data.checks = [
+    {name: 'a', pre_merge: observation(head, 'SUCCESS'), post_merge: null},
+    {name: 'b', pre_merge: observation(head, 'FAILURE'), post_merge: observation(merge, 'UNKNOWN')},
+    {name: 'c', pre_merge: observation(head, 'CANCELLED'), post_merge: observation(merge, 'PENDING')},
+    {name: 'd', pre_merge: observation(head, 'PENDING'), post_merge: observation(merge, 'TIMED_OUT')},
+    {name: 'e', pre_merge: observation(head, 'UNKNOWN'), post_merge: observation(merge, 'FAILURE')},
+    {name: 'f', pre_merge: observation(older, 'SUCCESS'), post_merge: observation(head, 'FAILURE')},
+    {name: 'g', pre_merge: observation(null, 'FAILURE'), post_merge: observation(null, 'SUCCESS')},
+    {name: 'h', pre_merge: null, post_merge: observation(merge, 'SUCCESS')},
+  ];
+  const result = formatPrDeliveryEvidence(bytes(data));
+  for (const phase of ['Pre-merge', 'Post-merge']) {
+    assert(result.includes(`  ${phase}: matched_success=1; matched_failure=1; matched_other_terminal=1; matched_pending=1; matched_unknown=1; mismatched_commit=1; unknown_commit=1; missing=1`));
+  }
+  assert(result.includes(`Pre-merge: SUCCESS; commit=${older}; MISMATCHED_SUPPLIED_COMMIT`));
+  assert(result.includes(`Post-merge: FAILURE; commit=${head}; MISMATCHED_SUPPLIED_COMMIT`));
+  assert(result.includes('Post-merge: MISSING (not supplied)'));
+  assert(result.includes('Check evidence counts by phase (supplied rows only; not a gate decision):'));
+});
+
+test('unknown expected SHA never classifies a supplied result as matched, and zero rows do not imply success', () => {
+  const data = sample();
+  data.head_sha = null;
+  data.merge_sha = null;
+  data.checks[0].pre_merge = null;
+  const result = formatPrDeliveryEvidence(bytes(data));
+  assert(result.includes('  Pre-merge: matched_success=0; matched_failure=0; matched_other_terminal=0; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=1; missing=1'));
+  assert(result.includes('  Post-merge: matched_success=0; matched_failure=0; matched_other_terminal=0; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=2; missing=0'));
+  data.checks = [];
+  const empty = formatPrDeliveryEvidence(bytes(data));
+  for (const phase of ['Pre-merge', 'Post-merge']) {
+    assert(empty.includes(`  ${phase}: matched_success=0; matched_failure=0; matched_other_terminal=0; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=0; missing=0`));
+  }
+  assert(empty.includes('MISSING (no named checks supplied)'));
+});
+
+test('every other terminal conclusion is kept as a row and counted separately from exact failure', () => {
+  const data = sample();
+  const other = ['CANCELLED', 'TIMED_OUT', 'SKIPPED', 'NEUTRAL', 'ACTION_REQUIRED', 'STALE', 'STARTUP_FAILURE'];
+  data.checks = other.map((outcome, i) => ({name: `check${i}`, pre_merge: observation(head, outcome), post_merge: observation(merge, outcome)}));
+  const result = formatPrDeliveryEvidence(bytes(data));
+  for (const outcome of other) assert(result.includes(`Pre-merge: ${outcome}; commit=${head}; MATCHED_SUPPLIED_COMMIT`));
+  for (const phase of ['Pre-merge', 'Post-merge']) {
+    assert(result.includes(`  ${phase}: matched_success=0; matched_failure=0; matched_other_terminal=7; matched_pending=0; matched_unknown=0; mismatched_commit=0; unknown_commit=0; missing=0`));
+  }
 });
 
 test('closed shape, finite labels, full commit IDs, duplicate names and bounds reject', () => {

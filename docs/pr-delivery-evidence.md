@@ -40,6 +40,16 @@ observation against the supplied merge commit. Equality is
 outcomes. These are comparisons of supplied identifiers only, not proof of
 authenticity, merge lineage, required-check completeness or delivery.
 
+The phase counts partition each supplied named check once: missing observation,
+unknown commit relation, mismatched commit, or a matched outcome. Matched
+outcomes are separated into success, failure, pending, unknown, and other
+terminal outcomes (such as cancelled, timed out or skipped). A stale success
+or failure is counted as a mismatch, not as a result for the expected commit;
+a missing or unknown observation does not count as a failure. The existing
+individual observations retain their original outcomes and commit relations.
+All-zero counts for an empty list mean no named observations were supplied,
+not that any required checks passed. This summary is not a gate decision.
+
 ## Verification and scope
 
 The input is one regular file, at most 16 KiB; leaf symlinks, malformed UTF-8,
