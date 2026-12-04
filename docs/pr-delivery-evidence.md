@@ -1,0 +1,60 @@
+# Local PR delivery evidence reader
+
+This standalone, human-invoked report reads one explicitly selected local JSON
+file: `node bin/squire-pr-delivery-evidence.mjs <saved-facts.json>`. It does not
+query GitHub, authenticate reviewers, inspect Git objects, read artifacts,
+perform a delivery gate, merge, or dispatch work. A successful exit means the
+supplied facts were valid and formatted, not that delivery was verified.
+
+## Saved fact shape
+
+Supply exactly the following fields, using full lowercase 40-hex Git commit IDs
+as reported by GitHub. The review values are separate, manually selected
+observations, not an aggregate of all reviewers or a substitute for an approval
+record. Named checks are caller-declared, not a discovered required-check set.
+
+| Field | Value |
+| --- | --- |
+| `schema` | `SQUIRE_PR_DELIVERY_FACTS_V1` |
+| `repository` | `owner/repo`, ASCII GitHub-style components, each at most 100 characters |
+| `pr_number` | positive safe integer |
+| `head_sha`, `merge_sha` | full lowercase 40-hex commit ID or null if unknown |
+| `independent_review` | observation object or null if missing; outcome `APPROVED`, `CHANGES_REQUESTED`, `UNKNOWN` |
+| `formal_review` | observation object or null if missing; outcome `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`, `PENDING`, `UNKNOWN` |
+| `checks` | array of up to 32 unique named rows, each with exactly `name`, `pre_merge`, `post_merge` |
+
+Every non-null observation has exactly `commit_sha` (full lowercase ID or null)
+and `outcome`. Each check name is 1–100 ASCII letters, digits, spaces, dots,
+underscores, slashes or hyphens, starting with a letter or digit. Pre- and
+post-merge check observations use one of `SUCCESS`, `FAILURE`, `CANCELLED`,
+`TIMED_OUT`, `SKIPPED`, `NEUTRAL`, `ACTION_REQUIRED`, `STALE`, `STARTUP_FAILURE`,
+`PENDING`, or `UNKNOWN`. Use null when a named check observation is missing;
+an empty check list explicitly indicates that none were supplied.
+
+The report orders named checks deterministically. Each review/pre-merge
+observation is compared against the supplied PR head; each post-merge
+observation against the supplied merge commit. Equality is
+`MATCHED_SUPPLIED_COMMIT`, inequality (including stale head observations) is
+`MISMATCHED_SUPPLIED_COMMIT`, and a null commit on either side yields
+`UNKNOWN_COMMIT_RELATION`. Missing observations are separate from unknown
+outcomes. These are comparisons of supplied identifiers only, not proof of
+authenticity, merge lineage, required-check completeness or delivery.
+
+## Verification and scope
+
+The input is one regular file, at most 16 KiB; leaf symlinks, malformed UTF-8,
+duplicate JSON fields, unknown fields and invalid values are rejected. The
+existing bounded receipt reader is used without adding a report-dispatch route.
+The command writes a plain-text report to stdout and never modifies its input.
+Exit 0 means a valid report or help; exit 2 means invalid input, usage or an
+observed output error. Invalid facts or read errors emit only the fixed
+`PR_DELIVERY_FACTS_REJECTED` diagnostic.
+
+Run the isolated regression suite with Node 24:
+
+```sh
+node --test test/pr-delivery-evidence.test.mjs
+```
+
+The suite uses neutral test facts and temporary local files only. It establishes
+format and validation behavior, not independently verified hosted delivery.
