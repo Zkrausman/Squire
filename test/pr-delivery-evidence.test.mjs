@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {formatPrDeliveryEvidence, runPrDeliveryEvidence} from '../bin/squire-pr-delivery-evidence.mjs';
+import {artifactCliChild} from './helpers/artifact-cli-child.mjs';
 
 const head = 'a'.repeat(40), merge = 'b'.repeat(40), older = 'c'.repeat(40);
 const observation = (commit_sha, outcome) => ({commit_sha, outcome});
@@ -206,6 +207,45 @@ test('standalone executable prints only the deterministic report for a selected 
     assert.equal(missing.status, 2);
     assert.equal(missing.stdout, '');
     assert.equal(missing.stderr, 'PR_DELIVERY_FACTS_REJECTED\n');
+    assert.deepEqual(await readFile(file), input);
+  } finally { await rm(folder, {recursive: true, force: true}); }
+});
+
+test('standalone delivery reader exits 2 on closed or failing output streams', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'squire-pr-evidence-output-'));
+  try {
+    const file = join(folder, 'facts.json');
+    const input = bytes(sample());
+    await writeFile(file, input);
+    const cli = new URL('../bin/squire-pr-delivery-evidence.mjs', import.meta.url);
+    const usage = 'Usage: node bin/squire-pr-delivery-evidence.mjs <saved-facts.json>\n';
+    const cases = [
+      {args: ['--help'], stream: 'stdout', output: usage},
+      {args: [file], stream: 'stdout', output: formatPrDeliveryEvidence(input)},
+      {args: [], stream: 'stderr', output: usage},
+      {args: [join(folder, 'missing.json')], stream: 'stderr', output: 'PR_DELIVERY_FACTS_REJECTED\n'},
+    ];
+    for (const {args, stream, output} of cases) {
+      const closed = await artifactCliChild(cli, args, {closed: stream});
+      assert.equal(closed.code, 2);
+      assert.equal(closed.signal, null);
+      assert.equal(closed.stdout, '');
+      assert.equal(closed.stderr, '');
+      for (const timing of ['throw', 'early', 'late']) {
+        const before = timing === 'throw'
+          ? `process.${stream}.write=()=>{throw Error('PRIVATE_STREAM_ERROR');};`
+          : `const stream=process.${stream},write=stream.write.bind(stream);stream.write=(...args)=>{
+            const result=write(...args);${timing === 'early'
+              ? "stream.emit('error',Error('PRIVATE_STREAM_ERROR'));"
+              : "setImmediate(()=>stream.emit('error',Error('PRIVATE_STREAM_ERROR')));"}return result;};`;
+        const result = await artifactCliChild(cli, args, {before});
+        assert.equal(result.code, 2);
+        assert.equal(result.signal, null);
+        const written = timing === 'throw' ? '' : output;
+        assert.equal(result.stdout, stream === 'stdout' ? written : '');
+        assert.equal(result.stderr, stream === 'stderr' ? written : '');
+      }
+    }
     assert.deepEqual(await readFile(file), input);
   } finally { await rm(folder, {recursive: true, force: true}); }
 });
