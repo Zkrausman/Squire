@@ -50,9 +50,15 @@ def main():
     parser.add_argument("--author-filter", metavar="TEXT", help="Keep authors containing literal text, ignoring case")
     parser.add_argument("--title-filter", metavar="TEXT", help="Keep titles containing literal text, ignoring case")
     parser.add_argument("--sort", choices=("title", "author"), help="Sort selected rows by case-insensitive title or author")
+    parser.add_argument("--offset", type=int, metavar="N", help="Skip N selected book rows (nonnegative)")
     parser.add_argument("--limit", type=int, metavar="N", help="Preview at most N selected book rows (nonnegative)")
     parser.add_argument("path", help="Local UTF-8 CSV file")
     args = parser.parse_args()
+    if args.offset is not None:
+        if args.offset < 0:
+            parser.error("--offset must be nonnegative")
+        if args.count_only or args.by_author:
+            parser.error("--offset cannot be combined with --count-only or --by-author")
     if args.limit is not None:
         if args.limit < 0:
             parser.error("--limit must be nonnegative")
@@ -73,6 +79,9 @@ def main():
         result = {"count": len(books), "books": books}
     if args.sort is not None:
         result["books"] = sorted(result["books"], key=lambda book: book[args.sort].casefold())
+    if args.offset is not None:
+        books = result["books"][args.offset:]
+        result = {"count": len(books), "books": books}
     if args.limit is not None:
         books = result["books"][:args.limit]
         result = {"count": len(books), "books": books}
