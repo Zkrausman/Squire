@@ -12,6 +12,7 @@ python3 catalog.py --normalized-csv fictional.csv
 python3 catalog.py --count-only fictional.csv
 python3 catalog.py --sort title fictional.csv
 python3 catalog.py --sort title --limit 2 fictional.csv
+python3 catalog.py --sort title --offset 1 --limit 2 fictional.csv
 python3 catalog.py --author-filter "reed" fictional.csv
 python3 catalog.py --title-filter "moon" --author-filter "reed" fictional.csv
 python3 test_catalog.py
@@ -68,6 +69,14 @@ number of rows actually returned. The full input must still be valid.
 Combining the limit with `--count-only` or `--by-author` is rejected with
 exit status 2 so preview counts cannot be mistaken for totals. Omitting the
 limit preserves the prior output.
+
+Use `--offset N` to skip N selected book rows in default JSON or normalized
+CSV, after both filters and optional stable sorting but before `--limit`.
+N is a nonnegative integer. Zero skips nothing; an offset at or beyond the
+selected row count returns an empty books array or header-only CSV. JSON
+`count` reports only the returned rows. Full-input validation still applies,
+and combining an explicit offset with `--count-only` or `--by-author` is
+rejected with exit status 2.
 
 The original seven fixed test cases cover trimming, a quoted comma, an incorrect header, a missing field, empty input, an unterminated quoted field, and header-only input. Five additional fixed cases cover header whitespace, reversed headers, multiple records in input order, a valid record followed by an invalid record (no partial output), and non-ASCII UTF-8 text. Tests use temporary local files; the five additional cases also compare exact stdout and stderr bytes, including newlines. Ten author-summary regression cases check exact outputs, author counting and ordering, invalid input, and unchanged default mode. Fifteen normalized-CSV regression cases check exact content bytes, quoting, line endings, Unicode, existing mode compatibility and invalid input; the conflicting-options case checks exit status, empty stdout, and a diagnostic substring. Five UTF-8-signature regression cases check all three modes, rejection of incorrect headers, and preservation of an interior U+FEFF field character. Three extra-column cases check all output modes. Twelve author-filter cases check literal matching, Unicode case folding, punctuation, no matches, order, grouping, duplicates and full-input validation. Twelve title-filter cases cover all three output modes, combined filtering, Unicode, quoted fields, empty queries and invalid unselected records. Eleven count-only cases cover counts, filtering, invalid input, option conflicts and help. Eleven sorting cases cover stable ties, Unicode, combined filtering, output modes and invalid input. Fourteen preview-limit cases cover filtering, sorting, zero and oversized limits, validation and option conflicts.
 

@@ -261,3 +261,45 @@ for limit, options, diagnostic in [
     assert (run.returncode, run.stdout) == (2, b""), run
     assert diagnostic in run.stderr, run
     print("limit:", limit, options, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+# Offset is applied to the fully validated, filtered, stably sorted rows before limit.
+OFFSET_DATA = 'title,author\nZebra,Ada\nMoon Z,Mira\nMoon B,Ada\nMoon A,Ada\nMoon C,Ada\nAtlas,Ada\n'
+OFFSET_CASES = [
+    ('offset alone JSON', LIMIT_DATA, ['--offset', '2'], 0, b'{"books": [{"author": "Ada", "title": "Atlas"}, {"author": "Mira", "title": "Moon"}], "count": 2}\n', b''),
+    ('offset alone CSV', LIMIT_DATA, ['--offset', '2', '--normalized-csv'], 0, b'title,author\r\nAtlas,Ada\r\nMoon,Mira\r\n', b''),
+    ('input order', OFFSET_DATA, ['--offset', '1', '--limit', '1'], 0, b'{"books": [{"author": "Mira", "title": "Moon Z"}], "count": 1}\n', b''),
+    ('combined JSON', OFFSET_DATA, ['--title-filter', 'moon', '--author-filter', 'ada', '--sort', 'title', '--offset', '1', '--limit', '1'], 0, b'{"books": [{"author": "Ada", "title": "Moon B"}], "count": 1}\n', b''),
+    ('combined CSV', OFFSET_DATA, ['--title-filter', 'moon', '--author-filter', 'ada', '--sort', 'title', '--offset', '1', '--limit', '1', '--normalized-csv'], 0, b'title,author\r\nMoon B,Ada\r\n', b''),
+    ('zero JSON', LIMIT_DATA, ['--offset', '0'], 0, b'{"books": [{"author": "Ada", "title": "Zebra"}, {"author": "Mira", "title": "Moon"}, {"author": "Ada", "title": "Atlas"}, {"author": "Mira", "title": "Moon"}], "count": 4}\n', b''),
+    ('zero CSV', LIMIT_DATA, ['--offset', '0', '--normalized-csv'], 0, b'title,author\r\nZebra,Ada\r\nMoon,Mira\r\nAtlas,Ada\r\nMoon,Mira\r\n', b''),
+    ('exact boundary JSON', LIMIT_DATA, ['--offset', '4'], 0, b'{"books": [], "count": 0}\n', b''),
+    ('out of range CSV', LIMIT_DATA, ['--offset', '99', '--normalized-csv'], 0, b'title,author\r\n', b''),
+    ('zero limit', LIMIT_DATA, ['--offset', '1', '--limit', '0'], 0, b'{"books": [], "count": 0}\n', b''),
+    ('no matches', LIMIT_DATA, ['--title-filter', 'Other', '--offset', '1'], 0, b'{"books": [], "count": 0}\n', b''),
+    ('Unicode title tie', 'title,author\nZebra,Ada\nStraße,Mira\nSTRASSE,Ada\n', ['--sort', 'title', '--offset', '1', '--limit', '1'], 0, b'{"books": [{"author": "Ada", "title": "STRASSE"}], "count": 1}\n', b''),
+    ('Unicode author tie', 'title,author\nFirst,Straße\nSecond,STRASSE\nThird,Zed\n', ['--sort', 'author', '--offset', '1', '--limit', '1', '--normalized-csv'], 0, b'title,author\r\nSecond,STRASSE\r\n', b''),
+    ('invalid later row JSON', 'title,author\nMoon,Ada\nStars,Mira\nBroken,\n', ['--offset', '1', '--limit', '1'], 1, b'', b'Error: line 4: expected two nonempty fields\n'),
+    ('malformed later CSV', 'title,author\nMoon,Ada\nStars,Mira\n"Broken,Ada\n', ['--offset', '1', '--limit', '1', '--normalized-csv'], 1, b'', b'Error: unexpected end of data\n'),
+]
+for name, data, options, code, output, error in OFFSET_CASES:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(data.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout, run.stderr) == (code, output, error), (name, run)
+    print("offset:", name, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
+
+for offset, options, diagnostic in [
+    ('-1', [], b'--offset must be nonnegative'),
+    ('1.5', [], b'invalid int value'),
+    ('invalid', [], b'invalid int value'),
+    ('0', ['--count-only'], b'--offset cannot be combined with --count-only or --by-author'),
+    ('1', ['--by-author'], b'--offset cannot be combined with --count-only or --by-author'),
+]:
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional.csv"
+        path.write_bytes(LIMIT_DATA.encode("utf-8"))
+        run = subprocess.run([sys.executable, "-B", str(APP), "--offset", offset, *options, str(path)], capture_output=True)
+    assert (run.returncode, run.stdout) == (2, b""), run
+    assert diagnostic in run.stderr, run
+    print("offset:", offset, options, "PASS", run.returncode, repr(run.stdout), repr(run.stderr))
