@@ -38,13 +38,13 @@
     code { font-size: .95em; overflow-wrap: anywhere; }
     .help, .status { margin: .4rem 0 0; }
     .status { font-weight: 650; }
-    .review-summary { margin-top: 1rem; padding: .9rem; border: 1px solid var(--line);
+    :is(.review-summary, .availability-summary) { margin-top: 1rem; padding: .9rem; border: 1px solid var(--line);
       border-radius: .75rem; background: var(--panel); }
-    .review-summary table { width: 100%; border-collapse: collapse; }
-    .review-summary caption { text-align: left; color: var(--muted); padding-block: .5rem; }
-    .review-summary th, .review-summary td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
-    .review-summary th { text-align: left; }
-    .review-summary th:nth-child(n+2), .review-summary td { text-align: right; }
+    :is(.review-summary, .availability-summary) table { width: 100%; border-collapse: collapse; }
+    :is(.review-summary, .availability-summary) caption { text-align: left; color: var(--muted); padding-block: .5rem; }
+    :is(.review-summary, .availability-summary) th, :is(.review-summary, .availability-summary) td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+    :is(.review-summary, .availability-summary) th { text-align: left; }
+    :is(.review-summary, .availability-summary) th:nth-child(n+2), :is(.review-summary, .availability-summary) td { text-align: right; }
     .ledger { display: grid; gap: .8rem; margin-top: 1rem; }
     article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
       gap: 1rem; background: var(--panel); border: 1px solid var(--line);
@@ -143,6 +143,21 @@
             <tr><th scope="row">Rejected</th><td id="review-all-rejected"></td><td id="review-visible-rejected"></td></tr>
             <tr><th scope="row">Pending</th><td id="review-all-pending"></td><td id="review-visible-pending"></td></tr>
             <tr><th scope="row">Unknown</th><td id="review-all-unknown"></td><td id="review-visible-unknown"></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="availability-summary" aria-labelledby="availability-counts-heading">
+        <h3 id="availability-counts-heading">Reported saved-copy availability summary</h3>
+        <p id="availability-counts-note" class="help">No fictional example displayed. Reported copy counts are unavailable.</p>
+        <table id="availability-counts" aria-describedby="availability-counts-note" hidden>
+          <caption>Counts of supplied saved-copy labels (not verified physical availability)</caption>
+          <thead>
+            <tr><th scope="col">Reported saved-copy state</th><th scope="col">All records</th><th scope="col">Currently visible</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Available</th><td id="availability-all-available"></td><td id="availability-visible-available"></td></tr>
+            <tr><th scope="row">Unavailable</th><td id="availability-all-unavailable"></td><td id="availability-visible-unavailable"></td></tr>
+            <tr><th scope="row">Unknown</th><td id="availability-all-unknown"></td><td id="availability-visible-unknown"></td></tr>
           </tbody>
         </table>
       </section>
@@ -283,6 +298,13 @@
         all: document.getElementById('review-all-' + state),
         visible: document.getElementById('review-visible-' + state),
       }));
+      const availabilityCounts = document.getElementById('availability-counts');
+      const availabilityCountsNote = document.getElementById('availability-counts-note');
+      const availabilityCountCells = [...AVAILABILITY.keys()].map(state => ({
+        state,
+        all: document.getElementById('availability-all-' + state),
+        visible: document.getElementById('availability-visible-' + state),
+      }));
       let selection = 0;
       let displayedExample = null;
       const element = (tag, value, className) => {
@@ -318,6 +340,30 @@
         }
         reviewCountsNote.textContent = 'No fictional example displayed. Review counts are unavailable.';
       }
+      function countAvailability(records) {
+        const counts = new Map([...AVAILABILITY.keys()].map(state => [state, 0]));
+        for (const row of records) counts.set(row.availability, counts.get(row.availability) + 1);
+        return counts;
+      }
+      function showAvailabilityCounts(allRecords, visibleRecords) {
+        const all = countAvailability(allRecords);
+        const visible = countAvailability(visibleRecords);
+        for (const cell of availabilityCountCells) {
+          cell.all.textContent = String(all.get(cell.state));
+          cell.visible.textContent = String(visible.get(cell.state));
+        }
+        availabilityCountsNote.textContent = 'All records: ' + allRecords.length + '. Currently visible: ' +
+          visibleRecords.length + '. Counts reflect supplied saved-copy states only, not verified physical availability.';
+        availabilityCounts.hidden = false;
+      }
+      function clearAvailabilityCounts() {
+        availabilityCounts.hidden = true;
+        for (const cell of availabilityCountCells) {
+          cell.all.textContent = '';
+          cell.visible.textContent = '';
+        }
+        availabilityCountsNote.textContent = 'No fictional example displayed. Reported copy counts are unavailable.';
+      }
       function resetViewControls() {
         filter.value = '';
         availabilityFilter.value = 'all';
@@ -334,6 +380,7 @@
         project.textContent = 'No example displayed.';
         rows.replaceChildren();
         clearReviewCounts();
+        clearAvailabilityCounts();
         status.textContent = message;
       }
       function show(data) {
@@ -367,6 +414,7 @@
         project.textContent = data.project_title;
         rows.replaceChildren(cards);
         showReviewCounts(data.records, visible);
+        showAvailabilityCounts(data.records, visible);
         if (data.records.length === 0) status.textContent = 'Example has no supplied records.';
         else if (hasFilter) status.textContent = (visible.length === 0 ? 'No matching records. ' : '') +
           visible.length + ' of ' + data.records.length + ' fictional records displayed.';
