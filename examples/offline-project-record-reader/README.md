@@ -31,6 +31,11 @@ and does not discover records, directories, services or processes.
   Pending is never inferred. An available row must supply one of the two
   fixed example reference strings; an unavailable or unknown row must
   supply null. A reference is not proof of physical availability.
+- The reported saved-copy summary counts available, unavailable and unknown
+  records both for the full selection and the currently visible filtered rows.
+  Counts include explicit zeroes and repeated entries. They describe only
+  supplied labels, not verified physical copies. Reset restores full counts;
+  invalid or pending selections clear the summary until a valid example loads.
 - On invalid, unsupported or unreadable input, the display is cleared and
   a fixed status message is shown. A changed selection clears the former
   display; a late read from a prior selection cannot restore it.

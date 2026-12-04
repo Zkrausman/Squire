@@ -20,7 +20,7 @@ class Element {
     this.tag = tag;
     this.children = [];
     this.text = '';
-    this.hidden = tag === 'review-counts';
+    this.hidden = ['review-counts', 'availability-counts'].includes(tag);
     this.className = '';
     this.files = [];
     this.change = null;
@@ -68,14 +68,18 @@ const changedSample = edit => {
 };
 
 const reviewStates = ['accepted', 'revision_requested', 'rejected', 'pending', 'unknown'];
+const availabilityStates = ['available', 'unavailable', 'unknown'];
 function reader() {
-  const countIds = reviewStates.flatMap(state => ['review-all-' + state, 'review-visible-' + state]);
+  const countIds = [...reviewStates.flatMap(state => ['review-all-' + state, 'review-visible-' + state]),
+    ...availabilityStates.flatMap(state => ['availability-all-' + state, 'availability-visible-' + state])];
   const refs = new Map(['record-file', 'record-filter', 'availability-filter', 'review-filter', 'sort-order',
-    'restore-view', 'status', 'project-label', 'records', 'review-counts', 'review-counts-note', ...countIds]
+    'restore-view', 'status', 'project-label', 'records', 'review-counts', 'review-counts-note',
+    'availability-counts', 'availability-counts-note', ...countIds]
     .map(id => [id, new Element(id)]));
   // Model the static text of the initial selection status and summary note.
   refs.get('status').textContent = 'No example selected.';
   refs.get('review-counts-note').textContent = 'No fictional example displayed. Review counts are unavailable.';
+  refs.get('availability-counts-note').textContent = 'No fictional example displayed. Reported copy counts are unavailable.';
   const createdTags = [];
   const document = {
     getElementById(id) {
@@ -97,6 +101,12 @@ function reader() {
   const sortOrder = refs.get('sort-order');
   const restoreView = refs.get('restore-view');
   return {
+    availabilityCountsTable: refs.get('availability-counts'),
+    availabilityCountsNote: refs.get('availability-counts-note'),
+    availabilityCountCells: availabilityStates.map(state => ({
+      all: refs.get('availability-all-' + state),
+      visible: refs.get('availability-visible-' + state),
+    })),
     reviewCountsTable: refs.get('review-counts'),
     reviewCountsNote: refs.get('review-counts-note'),
     reviewCountCells: reviewStates.map(state => ({
@@ -910,6 +920,121 @@ test('late older selection cannot change the current sorted and filtered view', 
 const bundledReviewCounts = [1, 1, 0, 0, 1];
 const zeroReviewCounts = [0, 0, 0, 0, 0];
 const unavailableReviewNote = 'No fictional example displayed. Review counts are unavailable.';
+
+const bundledAvailabilityCounts = [2, 0, 1];
+const zeroAvailabilityCounts = [0, 0, 0];
+
+function assertUnavailableAvailabilityCounts(view) {
+  assert.equal(view.availabilityCountsTable.hidden, true);
+  assert.equal(view.availabilityCountsNote.textContent,
+    'No fictional example displayed. Reported copy counts are unavailable.');
+  assert.deepEqual(view.availabilityCountCells.map(cell => cell.all.textContent), ['', '', '']);
+  assert.deepEqual(view.availabilityCountCells.map(cell => cell.visible.textContent), ['', '', '']);
+}
+
+function assertAvailabilityCounts(view, all, visible) {
+  assert.equal(view.availabilityCountsTable.hidden, false);
+  assert.deepEqual(view.availabilityCountCells.map(cell => cell.all.textContent), all.map(String));
+  assert.deepEqual(view.availabilityCountCells.map(cell => cell.visible.textContent), visible.map(String));
+  const allCount = all.reduce((sum, n) => sum + n, 0);
+  const visibleCount = visible.reduce((sum, n) => sum + n, 0);
+  assert.equal(view.availabilityCountsNote.textContent,
+    'All records: ' + allCount + '. Currently visible: ' + visibleCount +
+    '. Counts reflect supplied saved-copy states only, not verified physical availability.');
+  assert.equal(view.rows.children.length, visibleCount);
+}
+
+test('availability summary has a reported heading, qualified caption and three scoped rows', () => {
+  assert.match(html, /<section class="availability-summary" aria-labelledby="availability-counts-heading">/);
+  assert.match(html, /<h3 id="availability-counts-heading">Reported saved-copy availability summary<\/h3>/);
+  assert.match(html, /<p id="availability-counts-note" class="help">No fictional example displayed\. Reported copy counts are unavailable\.<\/p>/);
+  assert.match(html, /<table id="availability-counts" aria-describedby="availability-counts-note" hidden>/);
+  assert.match(html, /<caption>Counts of supplied saved-copy labels \(not verified physical availability\)<\/caption>/);
+  assert.match(html, /<th scope="col">Reported saved-copy state<\/th><th scope="col">All records<\/th><th scope="col">Currently visible<\/th>/);
+  for (const state of availabilityStates) {
+    const label = state[0].toUpperCase() + state.slice(1);
+    assert(html.includes('<tr><th scope="row">' + label + '</th><td id="availability-all-' +
+      state + '"></td><td id="availability-visible-' + state + '"></td></tr>'));
+  }
+});
+
+test('availability before selection is unavailable, while bundled and empty datasets count explicit zeroes', async () => {
+  const view = reader();
+  assertUnavailableAvailabilityCounts(view);
+  await view.select(asSelectedFile(sampleBytes));
+  assertAvailabilityCounts(view, bundledAvailabilityCounts, bundledAvailabilityCounts);
+  await view.select(asSelectedFile(changedSample(data => { data.records = []; })));
+  assertAvailabilityCounts(view, zeroAvailabilityCounts, zeroAvailabilityCounts);
+  assertMatching(view, [], 'Example has no supplied records.');
+});
+
+test('availability counts each row, all filter combinations, explicit no-match and reset', async () => {
+  const view = reader();
+  const file = asSelectedFile(changedSample(data => {
+    data.records.push({...data.records[0], availability: 'unavailable', artifact_ref: null});
+    data.records.push({...data.records[0]});
+  }));
+  let reads = 0;
+  await view.select({size: file.size, arrayBuffer: async () => { reads++; return file.arrayBuffer(); }});
+  const all = [3, 1, 1];
+  assertAvailabilityCounts(view, all, all);
+  view.setFilter('reading circle');
+  assertAvailabilityCounts(view, all, [2, 1, 0]);
+  view.setReview('accepted');
+  assertAvailabilityCounts(view, all, [2, 1, 0]);
+  view.setAvailability('unavailable');
+  assertAvailabilityCounts(view, all, [0, 1, 0]);
+  view.setSort('title-asc');
+  assertAvailabilityCounts(view, all, [0, 1, 0]);
+  view.setAvailability('unknown');
+  assertAvailabilityCounts(view, all, zeroAvailabilityCounts);
+  view.restoreDefaults();
+  assertAvailabilityCounts(view, all, all);
+  assertWorkbenchDefaults(view, false);
+  assert.equal(reads, 1);
+  view.setAvailability('unknown');
+  assertAvailabilityCounts(view, all, [0, 0, 1]);
+});
+
+test('new pending, invalid, failed and cleared selections discard both availability columns', async () => {
+  const view = reader();
+  const actions = [
+    () => view.select(asSelectedFile('{')),
+    () => view.select({size: 5, arrayBuffer: async () => { throw Error('fictional read failure'); }}),
+    () => view.select(),
+  ];
+  for (const select of actions) {
+    await view.select(asSelectedFile(sampleBytes));
+    view.setAvailability('unknown');
+    assertAvailabilityCounts(view, bundledAvailabilityCounts, [0, 0, 1]);
+    await select();
+    assertUnavailableAvailabilityCounts(view);
+  }
+  await view.select(asSelectedFile(sampleBytes));
+  const delayed = pendingSample();
+  const turn = view.select(delayed.file);
+  assertUnavailableAvailabilityCounts(view);
+  delayed.complete();
+  await turn;
+  assertAvailabilityCounts(view, bundledAvailabilityCounts, bundledAvailabilityCounts);
+});
+
+test('late older selection cannot overwrite changed availability counts or current filters', async () => {
+  const view = reader();
+  const delayed = pendingSample();
+  const oldTurn = view.select(delayed.file);
+  await view.select(asSelectedFile(changedSample(data => {
+    data.records[0].availability = 'unavailable';
+    data.records[0].artifact_ref = null;
+  })));
+  view.setReview('accepted');
+  assertAvailabilityCounts(view, [1, 1, 1], [0, 1, 0]);
+  delayed.complete();
+  await oldTurn;
+  assertAvailabilityCounts(view, [1, 1, 1], [0, 1, 0]);
+  assert.equal(view.reviewFilter.value, 'accepted');
+  assertMatching(view, ['Reading circle guide'], oneMatch);
+});
 
 function assertUnavailableReviewCounts(view) {
   assert.equal(view.reviewCountsTable.hidden, true);
