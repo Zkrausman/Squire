@@ -42,6 +42,23 @@ function displayObservation(label, value, expected) {
   return `${label}: ${value.outcome}; commit=${value.commit_sha ?? 'UNKNOWN'}; ${relation(expected, value.commit_sha)}`;
 }
 
+function summarizeChecks(checks, phase, expected) {
+  const counts = {matched_success: 0, matched_failure: 0, matched_other_terminal: 0,
+    matched_pending: 0, matched_unknown: 0, mismatched_commit: 0, unknown_commit: 0, missing: 0};
+  for (const check of checks) {
+    const value = check[phase];
+    if (value === null) counts.missing++;
+    else if (expected === null || value.commit_sha === null) counts.unknown_commit++;
+    else if (value.commit_sha !== expected) counts.mismatched_commit++;
+    else if (value.outcome === 'SUCCESS') counts.matched_success++;
+    else if (value.outcome === 'FAILURE') counts.matched_failure++;
+    else if (value.outcome === 'PENDING') counts.matched_pending++;
+    else if (value.outcome === 'UNKNOWN') counts.matched_unknown++;
+    else counts.matched_other_terminal++;
+  }
+  return Object.entries(counts).map(([label, count]) => `${label}=${count}`).join('; ');
+}
+
 export function formatPrDeliveryEvidence(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > maxBytes) reject();
   const data = parseReceiptJson(bytes);
@@ -79,6 +96,9 @@ export function formatPrDeliveryEvidence(bytes) {
       '  ' + displayObservation('Pre-merge', check.pre_merge, head),
       '  ' + displayObservation('Post-merge', check.post_merge, merge));
   }
+  lines.push('Check evidence counts by phase (supplied rows only; not a gate decision):',
+    `  Pre-merge: ${summarizeChecks(data.checks, 'pre_merge', head)}`,
+    `  Post-merge: ${summarizeChecks(data.checks, 'post_merge', merge)}`);
   lines.push('No reviewer authenticity, hosted approval, merge lineage, check completeness, or delivery authority established.');
   return lines.join('\n') + '\n';
 }
