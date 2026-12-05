@@ -24,9 +24,17 @@ function sha(value) {
   return value;
 }
 
-function observation(value, outcomes) {
+function observation(value, outcomes, optionalRunFields = false) {
   if (value === null) return null;
-  closed(value, ['commit_sha', 'outcome']);
+  const keys = ['commit_sha', 'outcome'];
+  if (optionalRunFields && typeof value === 'object') {
+    for (const key of ['run_id', 'run_attempt']) {
+      if (!Object.hasOwn(value, key)) continue;
+      keys.push(key);
+      if (value[key] !== null && (!Number.isSafeInteger(value[key]) || value[key] < 1)) reject();
+    }
+  }
+  closed(value, keys);
   sha(value.commit_sha);
   if (!outcomes.includes(value.outcome)) reject();
   return value;
@@ -40,6 +48,13 @@ function relation(expected, observed) {
 function displayObservation(label, value, expected) {
   if (value === null) return `${label}: MISSING (not supplied)`;
   return `${label}: ${value.outcome}; commit=${value.commit_sha ?? 'UNKNOWN'}; ${relation(expected, value.commit_sha)}`;
+}
+
+function displayCheckObservation(label, value, expected) {
+  const line = displayObservation(label, value, expected);
+  if (value === null || (!Object.hasOwn(value, 'run_id') && !Object.hasOwn(value, 'run_attempt'))) return line;
+  const supplied = key => Object.hasOwn(value, key) ? value[key] ?? 'UNKNOWN' : 'NOT_SUPPLIED';
+  return `${line}; supplied_run_id=${supplied('run_id')}; supplied_run_attempt=${supplied('run_attempt')}`;
 }
 
 function summarizeChecks(checks, phase, expected) {
@@ -77,8 +92,8 @@ export function formatPrDeliveryEvidence(bytes) {
     if (typeof check.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$(?![\s\S])/.test(check.name) ||
         names.has(check.name)) reject();
     names.add(check.name);
-    observation(check.pre_merge, checkOutcomes);
-    observation(check.post_merge, checkOutcomes);
+    observation(check.pre_merge, checkOutcomes, true);
+    observation(check.post_merge, checkOutcomes, true);
   }
   const lines = [
     'Squire PR delivery evidence: SUPPLIED_FACTS_ONLY',
@@ -93,8 +108,8 @@ export function formatPrDeliveryEvidence(bytes) {
   if (data.checks.length === 0) lines.push('  MISSING (no named checks supplied)');
   for (const check of [...data.checks].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
     lines.push(`  ${check.name}`,
-      '  ' + displayObservation('Pre-merge', check.pre_merge, head),
-      '  ' + displayObservation('Post-merge', check.post_merge, merge));
+      '  ' + displayCheckObservation('Pre-merge', check.pre_merge, head),
+      '  ' + displayCheckObservation('Post-merge', check.post_merge, merge));
   }
   lines.push('Check evidence counts by phase (supplied rows only; not a gate decision):',
     `  Pre-merge: ${summarizeChecks(data.checks, 'pre_merge', head)}`,

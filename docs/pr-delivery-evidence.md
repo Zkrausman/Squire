@@ -23,8 +23,18 @@ record. Named checks are caller-declared, not a discovered required-check set.
 | `formal_review` | observation object or null if missing; outcome `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`, `PENDING`, `UNKNOWN` |
 | `checks` | array of up to 32 unique named rows, each with exactly `name`, `pre_merge`, `post_merge` |
 
-Every non-null observation has exactly `commit_sha` (full lowercase ID or null)
-and `outcome`. Each check name is 1–100 ASCII letters, digits, spaces, dots,
+Every non-null observation requires `commit_sha` (full lowercase ID or null)
+and `outcome`. Review observations allow only these two fields. Check
+observations additionally allow optional `run_id` and `run_attempt` fields;
+each is a positive safe JSON integer (1 through 9007199254740991) or null.
+When either is present, the corresponding check line displays both as
+`supplied_run_id` and `supplied_run_attempt`: null displays `UNKNOWN`, a
+missing field displays `NOT_SUPPLIED`. When neither is present, the original
+line is unchanged, including for legacy receipts. These manually supplied
+identifiers are not queried, verified, compared, or used in counts; an
+attempt number does not imply which runs were required or occurred.
+
+Each check name is 1–100 ASCII letters, digits, spaces, dots,
 underscores, slashes or hyphens, starting with a letter or digit. Pre- and
 post-merge check observations use one of `SUCCESS`, `FAILURE`, `CANCELLED`,
 `TIMED_OUT`, `SKIPPED`, `NEUTRAL`, `ACTION_REQUIRED`, `STALE`, `STARTUP_FAILURE`,
