@@ -4,6 +4,7 @@ import {mkdtemp, writeFile, readFile, symlink, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {formatPrDeliveryEvidence, runPrDeliveryEvidence} from '../bin/squire-pr-delivery-evidence.mjs';
 import {artifactCliChild} from './helpers/artifact-cli-child.mjs';
@@ -236,12 +237,62 @@ test('help and invalid argument shapes perform no read; read failures are fixed 
   assert.match(stdout, /^Usage:/);
   assert.equal(await runPrDeliveryEvidence([], ports), 2);
   assert.equal(await runPrDeliveryEvidence(['one', 'two'], ports), 2);
+  for (const args of [['--input-sha256'], ['--input-sha256', '--help'], ['one', '--input-sha256'], ['--input-sha256', 'one', 'two']]) {
+    assert.equal(await runPrDeliveryEvidence(args, ports), 2);
+  }
   assert.equal(reads, 0);
   stdout = ''; stderr = '';
   assert.equal(await runPrDeliveryEvidence(['selected.json'], ports), 2);
   assert.equal(reads, 1);
   assert.equal(stdout, '');
   assert.equal(stderr, 'PR_DELIVERY_FACTS_REJECTED\n');
+});
+
+test('opt-in fingerprint hashes exact accepted bytes once and leaves default report unchanged', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'squire-pr-fingerprint-'));
+  try {
+    const file = join(folder, 'facts.json'), link = join(folder, 'link.json');
+    const cli = fileURLToPath(new URL('../bin/squire-pr-delivery-evidence.mjs', import.meta.url));
+    const run = (...args) => spawnSync(process.execPath, [cli, ...args], {encoding: 'utf8', timeout: 5000});
+    const report = formatPrDeliveryEvidence(bytes(sample()));
+    const digest = input => createHash('sha256').update(input).digest('hex');
+    const fingerprint = input => `Saved input bytes SHA-256 (not authenticity verification): ${digest(input)}\n`;
+    const inputs = [bytes(sample()), Buffer.from(JSON.stringify(sample(), null, 2) + '\n')];
+    assert.notEqual(digest(inputs[0]), digest(inputs[1]));
+    for (const input of inputs) {
+      await writeFile(file, input);
+      const legacy = run(file);
+      assert.equal(legacy.status, 0);
+      assert.equal(legacy.stdout, report);
+      const enriched = run('--input-sha256', file);
+      assert.equal(enriched.status, 0);
+      assert.equal(enriched.stderr, '');
+      assert.equal(enriched.stdout, report + fingerprint(input));
+      assert.equal(run('--input-sha256', file).stdout, enriched.stdout);
+      assert.deepEqual(await readFile(file), input);
+    }
+    let reads = 0, stdout = '';
+    assert.equal(await runPrDeliveryEvidence(['--input-sha256', file], {
+      read: async (path, limit) => { assert.equal(path, file); assert.equal(limit, 16 * 1024); reads++; return inputs[0]; },
+      stdout: {write: text => { stdout += text; }},
+    }), 0);
+    assert.equal(reads, 1);
+    assert.equal(stdout, report + fingerprint(inputs[0]));
+    await symlink(file, link);
+    const reject = path => {
+      const result = run('--input-sha256', path);
+      assert.equal(result.status, 2);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, 'PR_DELIVERY_FACTS_REJECTED\n');
+    };
+    reject(link);
+    reject(join(folder, 'missing.json'));
+    for (const invalid of [Buffer.from('{'), Buffer.from([0xff]), Buffer.alloc(16 * 1024 + 1)]) {
+      await writeFile(file, invalid);
+      reject(file);
+      assert.deepEqual(await readFile(file), invalid);
+    }
+  } finally { await rm(folder, {recursive: true, force: true}); }
 });
 
 test('standalone executable prints only the deterministic report for a selected file and rejects a missing file', async () => {
@@ -271,10 +322,12 @@ test('standalone delivery reader exits 2 on closed or failing output streams', a
     const input = bytes(sample());
     await writeFile(file, input);
     const cli = new URL('../bin/squire-pr-delivery-evidence.mjs', import.meta.url);
-    const usage = 'Usage: node bin/squire-pr-delivery-evidence.mjs <saved-facts.json>\n';
+    const usage = 'Usage: node bin/squire-pr-delivery-evidence.mjs [--input-sha256] <saved-facts.json>\n';
     const cases = [
       {args: ['--help'], stream: 'stdout', output: usage},
       {args: [file], stream: 'stdout', output: formatPrDeliveryEvidence(input)},
+      {args: ['--input-sha256', file], stream: 'stdout', output: formatPrDeliveryEvidence(input) +
+        `Saved input bytes SHA-256 (not authenticity verification): ${createHash('sha256').update(input).digest('hex')}\n`},
       {args: [], stream: 'stderr', output: usage},
       {args: [join(folder, 'missing.json')], stream: 'stderr', output: 'PR_DELIVERY_FACTS_REJECTED\n'},
     ];

@@ -1,11 +1,12 @@
 // Standalone saved-facts reader; no hosted API, Git operations or task dispatch.
 import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
 import {parseReceiptJson} from '../src/offline-run-summary.mjs';
 import {readReceiptBytes} from './squire-report.mjs';
 
 const schema = 'SQUIRE_PR_DELIVERY_FACTS_V1';
 const maxBytes = 16 * 1024;
-const usage = 'Usage: node bin/squire-pr-delivery-evidence.mjs <saved-facts.json>\n';
+const usage = 'Usage: node bin/squire-pr-delivery-evidence.mjs [--input-sha256] <saved-facts.json>\n';
 const rejected = 'PR_DELIVERY_FACTS_REJECTED\n';
 const independentOutcomes = ['APPROVED', 'CHANGES_REQUESTED', 'UNKNOWN'];
 const formalOutcomes = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING', 'UNKNOWN'];
@@ -121,11 +122,17 @@ export function formatPrDeliveryEvidence(bytes) {
 export async function runPrDeliveryEvidence(argv, {read = readReceiptBytes, stdout = process.stdout,
   stderr = process.stderr} = {}) {
   if (argv.length === 1 && argv[0] === '--help') { stdout.write(usage); return 0; }
-  if (argv.length !== 1 || typeof argv[0] !== 'string' || !argv[0] || argv[0].startsWith('-')) {
+  const fingerprint = argv.length === 2 && argv[0] === '--input-sha256';
+  const path = fingerprint ? argv[1] : argv[0];
+  if ((!fingerprint && argv.length !== 1) || typeof path !== 'string' || !path || path.startsWith('-')) {
     stderr.write(usage); return 2;
   }
   let report;
-  try { report = formatPrDeliveryEvidence(await read(argv[0], maxBytes)); }
+  try {
+    const bytes = await read(path, maxBytes);
+    report = formatPrDeliveryEvidence(bytes);
+    if (fingerprint) report += `Saved input bytes SHA-256 (not authenticity verification): ${createHash('sha256').update(bytes).digest('hex')}\n`;
+  }
   catch { stderr.write(rejected); return 2; }
   stdout.write(report);
   return 0;
