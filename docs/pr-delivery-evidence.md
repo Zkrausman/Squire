@@ -66,6 +66,13 @@ The input is one regular file, at most 16 KiB; leaf symlinks, malformed UTF-8,
 duplicate JSON fields, unknown fields and invalid values are rejected. The
 existing bounded receipt reader is used without adding a report-dispatch route.
 The command writes a plain-text report to stdout and never modifies its input.
+To include a fingerprint of the exact accepted input bytes, opt in with
+`node bin/squire-pr-delivery-evidence.mjs --input-sha256 <saved-facts.json>`.
+The report gains one final `Saved input bytes SHA-256 (not authenticity
+verification)` line containing 64 lowercase hexadecimal digits. This hashes
+the bytes read for validation, not reformatted JSON; whitespace changes can
+change the fingerprint without changing the report. The default report is
+unchanged. This is not an authenticity, approval, or delivery verification.
 Exit 0 means a valid report or help; exit 2 means invalid input, usage or an
 observed output error. Invalid facts or read errors emit only the fixed
 `PR_DELIVERY_FACTS_REJECTED` diagnostic.
