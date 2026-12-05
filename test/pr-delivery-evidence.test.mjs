@@ -54,6 +54,59 @@ test('stale independent approval, formal approval and check observations stay se
   assert(result.includes(`Post-merge: FAILURE; commit=${head}; MISMATCHED_SUPPLIED_COMMIT`));
 });
 
+test('optional run provenance is check-specific and preserves legacy rows and counts', () => {
+  const data = sample();
+  const legacy = formatPrDeliveryEvidence(bytes(data));
+  data.checks[0].pre_merge.run_id = 12345678901;
+  data.checks[0].pre_merge.run_attempt = 2;
+  data.checks[0].post_merge.run_id = null;
+  data.checks[1].pre_merge.run_attempt = null;
+  data.checks[1].post_merge.run_id = Number.MAX_SAFE_INTEGER;
+  data.checks[1].post_merge.run_attempt = 1;
+  const shown = formatPrDeliveryEvidence(bytes(data));
+  assert(shown.includes(`Pre-merge: SUCCESS; commit=${head}; MATCHED_SUPPLIED_COMMIT; supplied_run_id=12345678901; supplied_run_attempt=2`));
+  assert(shown.includes(`Post-merge: SUCCESS; commit=${merge}; MATCHED_SUPPLIED_COMMIT; supplied_run_id=UNKNOWN; supplied_run_attempt=NOT_SUPPLIED`));
+  assert(shown.includes(`Pre-merge: SUCCESS; commit=${head}; MATCHED_SUPPLIED_COMMIT; supplied_run_id=NOT_SUPPLIED; supplied_run_attempt=UNKNOWN`));
+  assert(shown.includes(`Post-merge: SUCCESS; commit=${merge}; MATCHED_SUPPLIED_COMMIT; supplied_run_id=${Number.MAX_SAFE_INTEGER}; supplied_run_attempt=1`));
+  assert.equal(shown.replace(/; supplied_run_id=[^;\n]+; supplied_run_attempt=[^\n]+/g, ''), legacy);
+  data.checks.reverse();
+  assert.equal(formatPrDeliveryEvidence(bytes(data)), shown);
+});
+
+test('run provenance preserves stale, unknown and missing observations without inferred matches', () => {
+  const data = sample();
+  data.checks[0].pre_merge = {...observation(older, 'SUCCESS'), run_id: 10, run_attempt: 1};
+  data.checks[0].post_merge = {...observation(null, 'UNKNOWN'), run_id: null, run_attempt: null};
+  data.checks[1].pre_merge = null;
+  const shown = formatPrDeliveryEvidence(bytes(data));
+  assert(shown.includes(`Pre-merge: SUCCESS; commit=${older}; MISMATCHED_SUPPLIED_COMMIT; supplied_run_id=10; supplied_run_attempt=1`));
+  assert(shown.includes('Post-merge: UNKNOWN; commit=UNKNOWN; UNKNOWN_COMMIT_RELATION; supplied_run_id=UNKNOWN; supplied_run_attempt=UNKNOWN'));
+  assert(shown.includes('Pre-merge: MISSING (not supplied)\n'));
+  assert(shown.includes(`Post-merge: SUCCESS; commit=${merge}; MATCHED_SUPPLIED_COMMIT\n`));
+  assert(shown.includes('mismatched_commit=1; unknown_commit=0; missing=1'));
+  assert(shown.includes('mismatched_commit=0; unknown_commit=1; missing=0'));
+});
+
+test('run provenance rejects invalid integers, unknown keys and fields on reviews', () => {
+  for (const key of ['run_id', 'run_attempt']) {
+    for (const value of [0, -1, 1.25, Number.MAX_SAFE_INTEGER + 1, '12', true, {}, []]) {
+      const data = sample();
+      data.checks[0].pre_merge[key] = value;
+      assert.throws(() => formatPrDeliveryEvidence(bytes(data)));
+    }
+    for (const review of ['independent_review', 'formal_review']) {
+      const data = sample();
+      data[review] = {...observation(head, 'APPROVED'), [key]: 1};
+      assert.throws(() => formatPrDeliveryEvidence(bytes(data)));
+    }
+  }
+  const data = sample();
+  data.checks[0].pre_merge.run_id = 1;
+  assert.throws(() => formatPrDeliveryEvidence(Buffer.from(JSON.stringify(data).replace('"run_id":1', '"run_id":1,"run_id":2'))));
+  data.checks[0].pre_merge.run_url = 'https://example.invalid';
+  assert.throws(() => formatPrDeliveryEvidence(bytes(data)));
+});
+
 test('missing, unknown, and matched-but-pending are distinct, with no inferred check set', () => {
   const data = sample();
   data.head_sha = null;
